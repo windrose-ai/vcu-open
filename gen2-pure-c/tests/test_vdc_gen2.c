@@ -237,7 +237,17 @@ static void test_hv_power_state_machine(void)
     ASSERT_TRUE(out.state == VDC_HV_EMERG_OFF && !out.cmd_main_pos_close && !out.cmd_main_neg_close && !out.hv_ready,
                 "HVIL open -> immediate EMERG_OFF opens all contactors");
 
-    /* Precharge timeout (3000ms) -> EMERG_OFF + precharge_timeout_fault */
+    /* HVIL recovery: closing HVIL again (no weld) recovers EMERG_OFF -> LV_WAKE -> PRECHARGE -> HV_READY */
+    in.hvil_closed = true;
+    in.dc_bus_volt_v = 685.0f;
+    vdc_hv_step(&ctx, &in, 10U, &out);
+    ASSERT_TRUE(out.state == VDC_HV_LV_WAKE, "HVIL closed -> EMERG_OFF recovers to LV_WAKE");
+    vdc_hv_step(&ctx, &in, 10U, &out);
+    ASSERT_TRUE(out.state == VDC_HV_PRECHARGE, "HVIL recovery LV_WAKE -> PRECHARGE");
+    vdc_hv_step(&ctx, &in, 10U, &out);
+    ASSERT_TRUE(out.state == VDC_HV_READY && out.hv_ready, "HVIL recovery PRECHARGE -> HV_READY");
+
+    /* Precharge timeout (10000ms) -> does NOT trip at 3000ms, trips at 10000ms, clears on bus convergence */
     vdc_hv_init(&ctx);
     memset(&in, 0, sizeof(in));
     in.key_on = true;
@@ -250,7 +260,37 @@ static void test_hv_power_state_machine(void)
     for (i = 0; i < 300; i++) {
         vdc_hv_step(&ctx, &in, 10U, &out);
     }
-    ASSERT_TRUE(out.state == VDC_HV_EMERG_OFF && out.precharge_timeout_fault, "Precharge timeout -> EMERG_OFF");
+    ASSERT_TRUE(out.state == VDC_HV_PRECHARGE && !out.precharge_timeout_fault,
+                "Precharge stays active past 3000ms (10000ms timeout)");
+    for (i = 300; i < 1000; i++) {
+        vdc_hv_step(&ctx, &in, 10U, &out);
+    }
+    ASSERT_TRUE(out.state == VDC_HV_EMERG_OFF && out.precharge_timeout_fault, "Precharge timeout (10000ms) -> EMERG_OFF");
+    /* If DC bus later converges, precharge_timeout_latched clears and recovers */
+    in.dc_bus_volt_v = 685.0f;
+    vdc_hv_step(&ctx, &in, 10U, &out); /* clears latch -> LV_WAKE */
+    ASSERT_TRUE(out.state == VDC_HV_LV_WAKE && !out.precharge_timeout_fault,
+                "Precharge timeout latch clears when DC bus converges");
+    vdc_hv_step(&ctx, &in, 10U, &out); /* PRECHARGE */
+    vdc_hv_step(&ctx, &in, 10U, &out); /* HV_READY */
+    ASSERT_TRUE(out.state == VDC_HV_READY && out.hv_ready,
+                "Precharge timeout recovery reaches HV_READY");
+
+    /* v2026.12.31.10 (P0-2): Reject all-0xFF and all-0x00 EEPROM payloads */
+    {
+        uint8_t blank_ff[20];
+        uint8_t blank_00[20];
+        vdc_nvm_image_t img;
+        memset(blank_ff, 0xFF, sizeof(blank_ff));
+        memset(blank_00, 0x00, sizeof(blank_00));
+        vdc_nvm_init();
+        (void)vdc_nvm_ee_write(VDC_NVM_EE_F190_VIN, blank_ff, VDC_NVM_VIN_LEN);
+        (void)vdc_nvm_ee_write(VDC_NVM_EE_F802_VIN, blank_00, VDC_NVM_VIN_LEN);
+        (void)vdc_nvm_ee_write(VDC_NVM_EE_F010_EOL, blank_ff, VDC_NVM_F010_LEN);
+        (void)vdc_nvm_load_all(&img);
+        ASSERT_TRUE(img.vin[0] != 0xFFU && img.vin_f802[0] != 0x00U && img.f010[0] != 0xFFU,
+                    "P0-2: vdc_nvm_load_all rejects all-0xFF and all-0x00 EEPROM and falls back to defaults");
+    }
 
     /* Contactor weld guard (200ms feedback stuck closed when commanded open) */
     vdc_hv_init(&ctx);
@@ -804,7 +844,7 @@ static void test_thermal_aux_uds_can_and_main(void)
         uint8_t stored[VDC_NVM_SW_LEN];
         uint8_t expect_f195[14];
         vdc_sw_version_fill_f195(expect_f195);
-        ASSERT_TRUE(strcmp(VDC_SW_VERSION, "v2026.12.31.9") == 0 &&
+        ASSERT_TRUE(strcmp(VDC_SW_VERSION, "v2026.12.31.11") == 0 &&
                     id_wp != NULL && strcmp(id_wp->f195_sw_str, VDC_SW_VERSION) == 0,
                     "Identity: worldwide configuration matches VDC_SW_VERSION");
         (void)memcpy(stale, "V01.01.03L    ", sizeof(stale)); /* simulated stale EEPROM */
@@ -832,13 +872,13 @@ static void test_thermal_aux_uds_can_and_main(void)
                     len == 20U && memcmp(buf, "2108100X9D01        ", 20U) == 0,
                     "UDS: F187 part number unchanged");
     }
-    ASSERT_TRUE(!vdc_diag_uds_write_did(VDC_UDS_DID_VIN, (const uint8_t *)"WND2026TEST00000O", 17U),
+    ASSERT_TRUE(!vdc_diag_uds_write_did(VDC_UDS_DID_VIN, (const uint8_t *)"LKLE6C6Z5RA80756O", 17U),
                 "UDS: F190 rejects invalid ISO-3779 VIN containing 'O'");
-    ASSERT_TRUE(vdc_diag_uds_write_did(VDC_UDS_DID_VIN, (const uint8_t *)"WND2026TEST000001", 17U),
+    ASSERT_TRUE(vdc_diag_uds_write_did(VDC_UDS_DID_VIN, (const uint8_t *)"LKLE6C6Z5RA807560", 17U),
                 "UDS: F190 accepts valid 17-char VIN");
     len = (uint16_t)sizeof(buf);
     ASSERT_TRUE(vdc_diag_uds_read_did(VDC_UDS_DID_VIN, buf, &len) &&
-                (memcmp(buf, "WND2026TEST000001", 17U) == 0),
+                (memcmp(buf, "LKLE6C6Z5RA807560", 17U) == 0),
                 "UDS: F190 VIN readback verified");
     ASSERT_TRUE(!vdc_diag_uds_attempt_mask(VDC_FLT_HVIL_OPEN, true),
                 "UDS: compile-time un-maskable HVIL DTC rejects mask attempt");

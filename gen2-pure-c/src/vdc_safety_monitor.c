@@ -3,12 +3,20 @@
  * @brief   Independent EGAS Level 2 Torque Safety Monitor implementation
  *
  * @details Pure ISO C99, zero dynamic memory, zero recursion, MISRA C:2012
- *          aligned. Executes in O(1) bounded time after Level 1 torque
- *          arbitration and independently verifies:
- *            - REQ-SAFE-001: Dual-channel accelerator pedal plausibility
- *            - REQ-SAFE-002: Unconditional brake-override (BOA)
+ *          aligned. Executes in O(1) bounded time immediately after Level 1
+ *          torque arbitration (10 ms control slot) and independently supervises
+ *          every safety-critical torque boundary before MCU command dispatch:
+ *            - REQ-SAFE-001: Dual-channel accelerator pedal plausibility (debounce)
+ *            - REQ-SAFE-002: Unconditional brake-override (BOA) with <5 km/h creep
  *            - REQ-SAFE-003: Speed / gear / direction / HV physical torque envelope
- *            - REQ-SAFE-004: Single-motor fault derating & 1-cycle zero-torque cut
+ *            - REQ-SAFE-004: Single-motor fault derating & 1-cycle (10 ms) 0 Nm cut
+ *
+ *          Design rationale:
+ *            - Level 2 never trusts Level 1 internal state flags; it re-evaluates
+ *              raw physical boundaries (pedal channels, brake switches, HV ready,
+ *              HVIL, charge-gun interlock, gear, vehicle speed, healthy MCU count).
+ *            - Any detected violation immediately forces safe_drive_trq_nm = 0 and
+ *              safe_regen_trq_nm = 0 within the same 10 ms cycle (zero latency).
  *
  * @author  Wen Han (韩文), Windrose Technology
  * @date    2026-12-31
@@ -16,7 +24,15 @@
 #include "vdc_safety_monitor.h"
 #include <string.h>
 
-/** Check IEEE-754 float finiteness without relying on <math.h> macros. */
+/**
+ * @brief   Check IEEE-754 single-precision finiteness without <math.h> macros.
+ * @details Bare-metal TriCore / MISRA C:2012 builds avoid <math.h> isfinite()
+ *          library dependencies. By IEEE-754 definition, NaN compares unequal to
+ *          itself, while +/-Inf exceeds +/-1e20 (well above any physical Nm/km/h
+ *          value in a heavy-duty truck).
+ * @param   x  Single-precision floating-point quantity to validate.
+ * @return  true if x is neither NaN nor +/-Inf (within [-1e20, +1e20]).
+ */
 static bool l2_is_finite(float x)
 {
     /* NaN fails (x == x); +/-Inf exceeds finite float range. */
@@ -26,10 +42,11 @@ static bool l2_is_finite(float x)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vdc_l2_mon_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
+ * @brief   Initialize Level 2 safety monitor state to deterministic safe defaults.
+ * @details Zero-initializes persistent debounce timers and violation counters so
+ *          all fault latches start clean at cold boot prior to the first 10 ms tick.
  *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-003] [REQ-SAFE-004]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @param   ctx  Persistent Level 2 monitor context (must be non-NULL).
  */
 void vdc_l2_mon_init(vdc_l2_mon_ctx_t *ctx)
 {
@@ -38,6 +55,25 @@ void vdc_l2_mon_init(vdc_l2_mon_ctx_t *ctx)
     }
 }
 
+/**
+ * @brief   Execute one 10 ms EGAS Level 2 independent torque supervision cycle.
+ * @details Evaluates 5 independent safety barriers in strict fail-safe order:
+ *            0. NaN / Inf guard on Level 1 drive and regen torque outputs (Nm).
+ *            1. Dual-channel accelerator pedal range & cross-channel diff check
+ *               (debounced over VDC_L2_PEDAL_DEBOUNCE_MS to reject EMI glitches).
+ *            2. Unconditional Brake-Override (BOA): cuts drive torque to 0 Nm when
+ *               brake + accelerator are pressed or speed >= 5 km/h; permits only
+ *               bounded hill-hold creep handover (<= 10,000 Nm wheel) below 5 km/h
+ *               with accelerator released.
+ *            3. HV / HVIL / charge-gun interlock, Neutral gear zero-torque lock,
+ *               reverse/forward overspeed envelope, and absolute wheel torque bounds.
+ *            4. Active-vs-healthy motor count proportional derating & 0-healthy cut.
+ *            5. Single-cycle (10 ms) fail-safe arbitration to 0 Nm on any violation.
+ *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-003] [REQ-SAFE-004]
+ * @param   ctx  Persistent Level 2 monitor context (debounce timers, counters).
+ * @param   in   Current 10 ms sensor, interlock, and Level 1 torque inputs.
+ * @param   out  Arbitrated safe torque outputs (Nm) and violation bitmask.
+ */
 /* [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-003] [REQ-SAFE-004] */
 void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
                           const vdc_l2_mon_in_t *in,
@@ -59,7 +95,9 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
     drive_in = in->l1_drive_trq_nm;
     regen_in = in->l1_regen_trq_nm;
 
-    /* ---- 0. NaN / Inf guard [REQ-SAFE-003] ---- */
+    /* ---- 0. NaN / Inf guard [REQ-SAFE-003] ----
+     * Any corrupted floating-point output from Level 1 bypasses all remaining
+     * checks and immediately forces 0 Nm drive and 0 Nm regen. */
     if (!l2_is_finite(drive_in) || !l2_is_finite(regen_in)) {
         viol |= VDC_L2_VIOL_NAN_INF;
         out->safe_drive_trq_nm    = 0.0f;
@@ -73,7 +111,11 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         return;
     }
 
-    /* ---- 1. Independent dual-channel pedal plausibility [REQ-SAFE-001] ---- */
+    /* ---- 1. Independent dual-channel pedal plausibility [REQ-SAFE-001] ----
+     * Hard out-of-range (open/short sensor) trips immediately by saturating the
+     * debounce counter; channel-to-channel disagreement (> VDC_L2_PEDAL_DIFF_MAX_PCT)
+     * accumulates dt_ms (clamped at 60 s to prevent uint16 overflow) until
+     * VDC_L2_PEDAL_DEBOUNCE_MS is reached. */
     if (in->pedal_dual_ch_valid) {
         bool ch1_oor = (!l2_is_finite(in->pedal_ch1_pct)) ||
                        (in->pedal_ch1_pct < VDC_L2_PEDAL_MIN_VALID_PCT) ||
@@ -102,7 +144,10 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         ctx->pedal_mismatch_ms = 0U;
     }
 
-    /* ---- 2. Unconditional brake-override supervision [REQ-SAFE-002] ---- */
+    /* ---- 2. Unconditional brake-override supervision [REQ-SAFE-002] ----
+     * Brake active is OR'd across discrete switch and EBS analog pedal (>2%).
+     * Closes the Gen 1 blind spot where simultaneous pedal + brake at highway
+     * speed was not unconditionally cut. */
     brake_active = in->brake_sw_active || (in->brake_pedal_pct >= VDC_L2_BOA_BRAKE_PEDAL_PCT);
     if (brake_active) {
         if ((in->pedal_pct > VDC_L2_BOA_PEDAL_THRESH_PCT) ||
@@ -122,7 +167,10 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         }
     }
 
-    /* ---- 3. HV / Interlock / Gear / Speed / Physical Envelope [REQ-SAFE-003] ---- */
+    /* ---- 3. HV / Interlock / Gear / Speed / Physical Envelope [REQ-SAFE-003] ----
+     * Enforces UN R100 / GB 18384 plug-in immobilization (chg_gun_connected),
+     * HVIL open cut, Neutral zero-torque, and UN R89 / ADR 65 speed ceiling
+     * plus reverse speed cap with small hysteresis margin for Level 1 ramp-out. */
     if ((!in->hv_ready) || (!in->hvil_closed) || in->chg_gun_connected) {
         allowed_drive = 0.0f;
         if ((drive_in > VDC_L2_ZERO_TRQ_EPS_NM) || (regen_in > VDC_L2_ZERO_TRQ_EPS_NM)) {
@@ -144,7 +192,7 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
             }
         }
     } else {
-        /* VDC_GEAR_D */
+        /* VDC_GEAR_D: default 90 km/h (UN R89) if configured limit is uninitialized */
         float vmax = (in->max_speed_limit_kmh > 1.0f) ? in->max_speed_limit_kmh : 90.0f;
         if (in->veh_speed_kmh > (vmax + VDC_L2_FWD_OVERSPEED_MARGIN_KMH)) {
             allowed_drive = 0.0f;
@@ -154,6 +202,7 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         }
     }
 
+    /* Absolute physical wheel torque bounds (rejects negative drive or runaway Nm) */
     if ((drive_in < -VDC_L2_ZERO_TRQ_EPS_NM) ||
         (drive_in > VDC_L2_ABS_MAX_WHEEL_TRQ_NM) ||
         (regen_in < -VDC_L2_ZERO_TRQ_EPS_NM) ||
@@ -161,7 +210,11 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         viol |= VDC_L2_VIOL_TRQ_ENV;
     }
 
-    /* ---- 4. Single-motor fault derating & zero-torque cut [REQ-SAFE-004] ---- */
+    /* ---- 4. Single-motor fault derating & zero-torque cut [REQ-SAFE-004] ----
+     * Counts EOL-active motors (2-motor 0x09 or 4-motor 0x0F) vs. currently
+     * online & fault-free motors. Linearly derates allowed_drive by
+     * (healthy_cnt / active_cnt) so a single inverter trip cannot overload
+     * remaining axles or cause yaw instability. */
     if (in->motor_status_valid) {
         uint8_t active_cnt = 0U;
         uint8_t healthy_cnt = 0U;
@@ -200,7 +253,9 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
         }
     }
 
-    /* ---- 5. Arbitrate final Level 2 safe output ---- */
+    /* ---- 5. Arbitrate final Level 2 safe output ----
+     * Fail-safe rule: any violation bit set triggers immediate 0 Nm output in
+     * the same 10 ms tick; otherwise drive torque is clamped to allowed_drive. */
     out->allowed_max_drive_nm = allowed_drive;
     out->violation_mask       = viol;
 
@@ -225,6 +280,18 @@ void vdc_l2_mon_step_10ms(vdc_l2_mon_ctx_t *ctx,
     }
 }
 
+/**
+ * @brief   Verify post-allocation sum of positive per-motor wheel torques.
+ * @details Cross-checks the final per-motor allocation against the Level 2
+ *          allowed_max_nm envelope (+10 Nm rounding tolerance for 4-way float
+ *          division / CAN quantization). Rejects any NaN/Inf motor command.
+ *          Traceability: [REQ-SAFE-004]
+ * @param   allowed_max_nm  Level 2 maximum permitted aggregate drive torque (Nm).
+ * @param   motor_wheel_nm  Array of per-motor wheel-side torque commands (Nm).
+ * @param   motor_count     Number of motors in motor_wheel_nm (typically 4).
+ * @return  true if all motor commands are finite and their positive sum is
+ *          within allowed_max_nm + 10.0 Nm.
+ */
 /* [REQ-SAFE-004] */
 bool vdc_l2_mon_verify_motor_sum(float allowed_max_nm,
                                  const float *motor_wheel_nm,

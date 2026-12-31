@@ -193,24 +193,81 @@ bool vdc_nvm_load_all(vdc_nvm_image_t *img)
     if (!g_inited) {
         vdc_nvm_init();
     }
-    if (vdc_nvm_ee_read(VDC_NVM_EE_F190_VIN, t->vin, VDC_NVM_VIN_LEN) != 0U) {
-        (void)memcpy(t->vin, k_default_vin, VDC_NVM_VIN_LEN);
-    }
-    if (vdc_nvm_ee_read(VDC_NVM_EE_F802_VIN, t->vin_f802, VDC_NVM_VIN_LEN) != 0U) {
-        (void)memcpy(t->vin_f802, k_default_vin, VDC_NVM_VIN_LEN);
-    }
-    if (vdc_nvm_ee_read(VDC_NVM_EE_F010_EOL, t->f010, VDC_NVM_F010_LEN) != 0U) {
-        (void)memcpy(t->f010, k_default_f010, VDC_NVM_F010_LEN);
-    }
-    /* Software identity belongs to the running firmware. Ignore any version
-     * left in EEPROM by previously flashed Gen 1 / earlier Gen 2 firmware.
-     * The EEPROM itself is not modified. */
-    vdc_sw_version_fill_f195(t->sw_ver);
-    if (vdc_nvm_ee_read(VDC_NVM_EE_F193_HW, t->hw_ver, VDC_NVM_HW_LEN) != 0U) {
-        (void)memcpy(t->hw_ver, k_default_hw, VDC_NVM_HW_LEN);
-    }
-    if (vdc_nvm_ee_read(VDC_NVM_EE_F187_PART, t->part_no, VDC_NVM_PART_LEN) != 0U) {
-        (void)memcpy(t->part_no, k_default_part, VDC_NVM_PART_LEN);
+    /* v2026.12.31.10 (P0-2): Reject unprogrammed/blank EEPROM payloads (all 0xFF
+     * or all 0x00) and fall back cleanly to safe defaults. */
+    {
+        uint16_t k;
+        bool all_ff, all_00;
+
+        if (vdc_nvm_ee_read(VDC_NVM_EE_F190_VIN, t->vin, VDC_NVM_VIN_LEN) != 0U) {
+            (void)memcpy(t->vin, k_default_vin, VDC_NVM_VIN_LEN);
+        } else {
+            all_ff = true; all_00 = true;
+            for (k = 0U; k < VDC_NVM_VIN_LEN; k++) {
+                if (t->vin[k] != 0xFFU) { all_ff = false; }
+                if (t->vin[k] != 0x00U) { all_00 = false; }
+            }
+            if (all_ff || all_00) {
+                (void)memcpy(t->vin, k_default_vin, VDC_NVM_VIN_LEN);
+            }
+        }
+
+        if (vdc_nvm_ee_read(VDC_NVM_EE_F802_VIN, t->vin_f802, VDC_NVM_VIN_LEN) != 0U) {
+            (void)memcpy(t->vin_f802, k_default_vin, VDC_NVM_VIN_LEN);
+        } else {
+            all_ff = true; all_00 = true;
+            for (k = 0U; k < VDC_NVM_VIN_LEN; k++) {
+                if (t->vin_f802[k] != 0xFFU) { all_ff = false; }
+                if (t->vin_f802[k] != 0x00U) { all_00 = false; }
+            }
+            if (all_ff || all_00) {
+                (void)memcpy(t->vin_f802, k_default_vin, VDC_NVM_VIN_LEN);
+            }
+        }
+
+        if (vdc_nvm_ee_read(VDC_NVM_EE_F010_EOL, t->f010, VDC_NVM_F010_LEN) != 0U) {
+            (void)memcpy(t->f010, k_default_f010, VDC_NVM_F010_LEN);
+        } else {
+            all_ff = true; all_00 = true;
+            for (k = 0U; k < VDC_NVM_F010_LEN; k++) {
+                if (t->f010[k] != 0xFFU) { all_ff = false; }
+                if (t->f010[k] != 0x00U) { all_00 = false; }
+            }
+            if (all_ff || all_00) {
+                (void)memcpy(t->f010, k_default_f010, VDC_NVM_F010_LEN);
+            }
+        }
+
+        /* Software identity belongs to the running application. Ignore any version
+         * left in EEPROM by previously flashed Gen 1 / earlier Gen 2 applications.
+         * The EEPROM itself is not modified. */
+        vdc_sw_version_fill_f195(t->sw_ver);
+
+        if (vdc_nvm_ee_read(VDC_NVM_EE_F193_HW, t->hw_ver, VDC_NVM_HW_LEN) != 0U) {
+            (void)memcpy(t->hw_ver, k_default_hw, VDC_NVM_HW_LEN);
+        } else {
+            all_ff = true; all_00 = true;
+            for (k = 0U; k < VDC_NVM_HW_LEN; k++) {
+                if (t->hw_ver[k] != 0xFFU) { all_ff = false; }
+                if (t->hw_ver[k] != 0x00U) { all_00 = false; }
+            }
+            if (all_ff || all_00) {
+                (void)memcpy(t->hw_ver, k_default_hw, VDC_NVM_HW_LEN);
+            }
+        }
+
+        if (vdc_nvm_ee_read(VDC_NVM_EE_F187_PART, t->part_no, VDC_NVM_PART_LEN) != 0U) {
+            (void)memcpy(t->part_no, k_default_part, VDC_NVM_PART_LEN);
+        } else {
+            all_ff = true; all_00 = true;
+            for (k = 0U; k < VDC_NVM_PART_LEN; k++) {
+                if (t->part_no[k] != 0xFFU) { all_ff = false; }
+                if (t->part_no[k] != 0x00U) { all_00 = false; }
+            }
+            if (all_ff || all_00) {
+                (void)memcpy(t->part_no, k_default_part, VDC_NVM_PART_LEN);
+            }
+        }
     }
     (void)vdc_nvm_ee_read(VDC_NVM_EE_BRAND_CFG, t->brand_blob, VDC_NVM_BRAND_BLOB_LEN);
     (void)vdc_nvm_ee_read(VDC_NVM_EE_DTC_CONFIRM, t->dtc_blob, VDC_NVM_DTC_BLOB_LEN);

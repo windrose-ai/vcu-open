@@ -287,7 +287,8 @@ static void test_e2e_powerup_shift_drive_brake_takeover_hvil(void)
     }
     (void)vdc_can_if_tx_peek_last(VDC_CAN_CTRL_D, VDC_CAN_TX_MCU1_CMD, &tx_mcu[0]);
     pwr_trq_m1 = unpack_mcu_tx_torque_nm(&tx_mcu[0]);
-    E2E_ASSERT(pwr_trq_m1 > eco_trq_m1, "E2E S3: POWER mode via 0x18FF1241 yields higher torque than ECO");
+    E2E_ASSERT((pwr_trq_m1 > 5.0f) && (fabsf(pwr_trq_m1 - eco_trq_m1) <= 5.0f),
+               "E2E S3: Unified ECO-only map reaches steady full torque across 0x18FF1241 mode switch");
 
     /* === Scenario 4: 2-Gear Upshift with Fixed-Ratio Torque-Fill === */
     /* Use 35% pedal (unsaturated ~21,000 Nm wheel) so fixed-ratio M1 has headroom to torque-fill */
@@ -372,9 +373,15 @@ static void test_e2e_powerup_shift_drive_brake_takeover_hvil(void)
     E2E_ASSERT(vdc_main_get_runtime()->safety_out.boa_latched, "E2E S7: BOA latches when brake + pedal pressed");
     E2E_ASSERT(unpack_mcu_tx_torque_nm(&tx_mcu[1]) < 1.0f, "E2E S7: Drive torque forced to 0 Nm on brake/BOA");
 
-    /* === Scenario 8: HVIL Open -> Un-Maskable L5 Emergency HV Off === */
+    /* === Scenario 8: HVIL Open (200 ms debounce) -> Un-Maskable L5 Emergency HV Off === */
     vdc_hal_sim_set_ipwm(VDC_IPWM_HVIL_IN, 0U, 0U); /* HVIL loop broken */
-    for (t = 395U; t < 405U; t++) {
+    for (t = 395U; t < 410U; t++) {
+        inject_healthy_bus(10.0f, 1U, 645.0f, temps, flts, false, false);
+        step_system_10ms(t);
+    }
+    E2E_ASSERT(vdc_main_get_runtime()->hvil_closed && vdc_main_get_runtime()->hv_out.hv_ready,
+               "E2E S8a: HVIL invalid <200ms (150ms) does not false-trip HV_READY");
+    for (t = 410U; t < 420U; t++) {
         inject_healthy_bus(10.0f, 1U, 645.0f, temps, flts, false, false);
         step_system_10ms(t);
     }
@@ -1365,9 +1372,112 @@ E2E_ASSERT(vdc_can_if_tx_peek_last(VDC_CAN_CTRL_D, 0x18017427UL, &tx0) &&
     vdc_diag_uds_reset_motor_mask_override();
 }
 
+static void test_e2e_v10_hvil_boot_debounce_dcdc_and_pdu_bus(void)
+{
+    const vdc_mcu_brand_t grebo_cfg[VDC_MCU_COUNT] = {
+        VDC_MCU_BRAND_GREBO_GLB, VDC_MCU_BRAND_GREBO_GLB,
+        VDC_MCU_BRAND_GREBO_GLB, VDC_MCU_BRAND_GREBO_GLB
+    };
+    float temps[4] = { 35.0f, 35.0f, 35.0f, 35.0f };
+    uint8_t flts[4] = { 0U, 0U, 0U, 0U };
+    uint32_t t;
+    uint8_t pdu_d[8];
+    vdc_can_frame_t tx_pdu;
+
+    vdc_main_init(grebo_cfg);
+    setup_normal_hal();
+    /* Simulate boot-time IPWM=0 before first PWM capture + MCU FB2 bus_v=0, PDU bus_v=650V */
+    vdc_hal_sim_set_ipwm(VDC_IPWM_HVIL_IN, 0U, 0U);
+    memset(pdu_d, 0, sizeof(pdu_d));
+    vdc_can_pack_u16_le(pdu_d, 3U, 6500U); /* 650.0 V on 0x18022778 PDU_VDC_Msg2 */
+
+    for (t = 0U; t < 15U; t++) {
+        inject_healthy_bus(0.0f, 0U, 0.0f, temps, flts, false, false); /* MCU FB2 bus_v = 0V */
+        push_frame(VDC_CAN_CTRL_E, VDC_CAN_ID_PDU_MSG2, pdu_d, 8U);
+        step_system_10ms(t);
+    }
+    E2E_ASSERT((vdc_main_get_runtime()->safety_out.fault_mask & VDC_FLT_HVIL_OPEN) == 0UL,
+               "v10 P0-1: Boot-time HVIL=0 for 150ms (<200ms) does NOT trigger VDC_FLT_HVIL_OPEN");
+    E2E_ASSERT(vdc_main_get_runtime()->hv_out.hv_ready,
+               "v10 P0-1: HV reaches READY using PDU DC bus fallback while MCU FB2=0V");
+    E2E_ASSERT(vdc_main_get_runtime()->aux_out.dcdc_enable,
+               "v10 P0-1: aux_out.dcdc_enable is true once HV_READY");
+    E2E_ASSERT(vdc_can_if_tx_peek_last(VDC_CAN_CTRL_E, VDC_CAN_TX_PDU_CMD1, &tx_pdu) &&
+               (((tx_pdu.data[1] >> 5U) & 0x03U) == 0x03U),
+               "v10 P0-1: 0x18017827 VDC_TO_PDU_CMD1 sets VDC_DCDC1_enable & VDC_DCDC2_enable");
+
+    /* Now hold HVIL=0 past 200ms -> trips EMERG_OFF; then close HVIL -> recovers HV_READY & DCDC */
+    for (t = 15U; t < 25U; t++) {
+        inject_healthy_bus(0.0f, 0U, 650.0f, temps, flts, false, false);
+        step_system_10ms(t);
+    }
+    E2E_ASSERT((vdc_main_get_runtime()->safety_out.fault_mask & VDC_FLT_HVIL_OPEN) != 0UL &&
+               (vdc_main_get_runtime()->hv_out.state == VDC_HV_EMERG_OFF),
+               "v10 P0-1: Continuous HVIL=0 >=200ms trips VDC_FLT_HVIL_OPEN + EMERG_OFF");
+
+    vdc_hal_sim_set_ipwm(VDC_IPWM_HVIL_IN, 100U, 500U); /* HVIL closed again */
+    for (t = 25U; t < 40U; t++) {
+        inject_healthy_bus(0.0f, 0U, 650.0f, temps, flts, false, false);
+        step_system_10ms(t);
+    }
+    E2E_ASSERT(vdc_main_get_runtime()->hv_out.hv_ready && vdc_main_get_runtime()->aux_out.dcdc_enable,
+               "v10 P0-1: Closing HVIL recovers EMERG_OFF -> LV_WAKE -> PRECHARGE -> HV_READY & DCDC enable");
+}
+
+static void test_e2e_v11_l2_derate_clamp(void)
+{
+    const vdc_mcu_brand_t grebo_cfg[VDC_MCU_COUNT] = {
+        VDC_MCU_BRAND_GREBO_GLB, VDC_MCU_BRAND_GREBO_GLB,
+        VDC_MCU_BRAND_GREBO_GLB, VDC_MCU_BRAND_GREBO_GLB
+    };
+    float temps[4] = { 35.0f, 35.0f, 35.0f, 35.0f };
+    uint8_t flts_ok[4] = { 0U, 0U, 0U, 0U };
+    uint8_t flts_1[4]  = { 0U, 0U, 0U, 3U };
+    const vdc_asw_runtime_t *rt;
+    uint32_t t;
+
+    vdc_main_init(grebo_cfg);
+    setup_normal_hal();
+    /* Reach HV_READY */
+    for (t = 0U; t < 20U; t++) {
+        inject_healthy_bus(0.0f, 0U, 645.0f, temps, flts_ok, false, false);
+        step_system_10ms(t);
+    }
+    /* Shift N -> D with brake pressed */
+    vdc_hal_sim_set_di(VDC_DI_BRK_SW1, true);
+    vdc_hal_sim_set_di(VDC_DI_BRK_SW2, true);
+    for (t = 20U; t < 45U; t++) {
+        inject_healthy_bus(0.0f, 1U, 645.0f, temps, flts_ok, false, true);
+        step_system_10ms(t);
+    }
+    /* 100% pedal -> build up to 32,000 Nm with all 4 motors healthy */
+    vdc_hal_sim_set_di(VDC_DI_BRK_SW1, false);
+    vdc_hal_sim_set_di(VDC_DI_BRK_SW2, false);
+    vdc_hal_sim_set_adc_mv(VDC_ADC_ACC_PEDAL1, 3850.0f);
+    vdc_hal_sim_set_adc_mv(VDC_ADC_ACC_PEDAL2, 1925.0f);
+    for (t = 45U; t < 210U; t++) {
+        inject_healthy_bus(5.0f, 1U, 645.0f, temps, flts_ok, false, false);
+        step_system_10ms(t);
+    }
+    rt = vdc_main_get_runtime();
+    E2E_ASSERT(rt->torque_out.target_wheel_trq_nm > 30000.0f,
+               "v11 L2: 4/4 healthy motors at 100% pedal reach >30,000 Nm wheel");
+
+    /* Fault MCU4 -> EGAS L2 derate cap (36,000 * 3/4 = 27,000 Nm) must clamp vdc_main torque output */
+    inject_healthy_bus(5.0f, 1U, 645.0f, temps, flts_1, false, false);
+    step_system_10ms(210U);
+    rt = vdc_main_get_runtime();
+    E2E_ASSERT(!rt->l2_mon_out.force_zero_torque &&
+               rt->l2_mon_out.derate_clamped &&
+               (rt->torque_out.target_wheel_trq_nm <= (VDC_L2_ABS_MAX_WHEEL_TRQ_NM * 0.75f + 1.0f)),
+               "v11 L2: 3/4 healthy motors clamps vdc_main target_wheel_trq_nm <= 27,000 Nm");
+}
+
 int main(void)
 {
     printf("=== Windrose VDC Gen 2 Phase 3+4 End-to-End Integration Tests ===\n");
+    test_e2e_v11_l2_derate_clamp();
+    test_e2e_v10_hvil_boot_debounce_dcdc_and_pdu_bus();
     test_e2e_powerup_shift_drive_brake_takeover_hvil();
     test_e2e_charge_gun_detect_and_interlock();
     test_e2e_unknown_brand_and_ver_decode();

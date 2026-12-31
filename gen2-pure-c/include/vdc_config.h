@@ -40,8 +40,14 @@
 #define VDC_WDG_TCU_TIMEOUT_MS      (250U)
 #define VDC_MCU_HEARTBEAT_TIMEOUT_MS (50U)  /* Per-motor instant take-over threshold */
 
-/* HV power-on & contactor protection */
-#define VDC_HV_PRECHARGE_TIMEOUT_MS (3000U)
+/* HV power-on & contactor protection
+ * v2026.12.31.10 (Belgium 1-GDC-104 P0-1 fix):
+ *  - VDC_HVIL_OPEN_DEBOUNCE_MS = 200 ms prevents boot-time zero-debounce HVIL latch
+ *    before the first valid IPWM capture completes.
+ *  - VDC_HV_PRECHARGE_TIMEOUT_MS raised from prior Gen 2 baseline 3000U -> 10000U
+ *    to accommodate real-vehicle precharge + Grebo MCU FB2 startup latency. */
+#define VDC_HVIL_OPEN_DEBOUNCE_MS   (200U)
+#define VDC_HV_PRECHARGE_TIMEOUT_MS (10000U)
 #define VDC_HV_PRECHARGE_DELTA_V    (30.0f)
 #define VDC_HV_PRECHARGE_RATIO_MIN  (0.90f)
 #define VDC_HV_WELD_DETECT_MS       (200U)
@@ -92,7 +98,7 @@
 #define VDC_GEN1_CREEP_WHEEL_NM               (5746.5f) /* 2 x (90/2) x 63.85 */
 #define VDC_CREEP_ABS_MAX_WHEEL_NM        (VDC_GEN1_CREEP_WHEEL_NM)
 #define VDC_CREEP_RISE_RATE_WHEEL_NM_S    (18000.0f) /* Hill-hold / rollback arrest total wheel rate */
-#define VDC_OUT_SLEW_HILLHOLD_WHEEL_NM_S  (8000.0f)  /* Per-motor wheel slew during active rollback arrest / slope brake handover */
+#define VDC_OUT_SLEW_HILLHOLD_WHEEL_NM_S  (24000.0f)  /* Per-motor wheel slew during active rollback arrest / slope brake handover */
 #define VDC_CREEP_ROLLBACK_TRIG_KMH       (-0.05f)   /* Opposite to selected gear */
 #define VDC_CREEP_HOLD_FAIL_SPD_KMH       (-0.30f)
 #define VDC_CREEP_HOLD_FAIL_MS            (500U)
@@ -112,21 +118,21 @@
 #define VDC_MAX_WHEEL_TRQ_ECO_WHEEL_NM        (32000.0f)
 #define VDC_MAX_WHEEL_TRQ_REVERSE_WHEEL_NM    (36000.0f)
 #define VDC_GEN1_CREEP_MAX_SHAFT_NM           (90.0f)  /* Gen 1 Creep_MaxACrpTrq_Const_val, per-motor shaft */
-#define VDC_TRQ_RISE_RATE_WHEEL_NM_S          (1800.0f)
-#define VDC_TRQ_FALL_RATE_WHEEL_NM_S          (3600.0f)
-#define VDC_TRQ_JERK_LIMIT_WHEEL_NM_S2        (12000.0f) /* S-curve wheel-torque jerk bound */
-#define VDC_TRQ_JERK_LIMIT_HILLHOLD_WHEEL_NM_S2 (60000.0f) /* jerk bound while hill-hold fast path active */
+#define VDC_TRQ_RISE_RATE_WHEEL_NM_S          (24000.0f) /* v2026.12.31.11: ~1.3 s to 32,000 Nm wheel */
+#define VDC_TRQ_FALL_RATE_WHEEL_NM_S          (32000.0f) /* v2026.12.31.11: ~1.0 s pedal-release drop */
+#define VDC_TRQ_JERK_LIMIT_WHEEL_NM_S2        (120000.0f) /* v2026.12.31.11: ~0.2 s S-curve slope build to 24,000 Nm/s */
+#define VDC_TRQ_JERK_LIMIT_HILLHOLD_WHEEL_NM_S2 (180000.0f) /* v2026.12.31.11: hill-hold fast-path jerk bound */
 
 /* Electric regen smoothness & low-speed fade-out (Gen 1 Slid_New_Map_0205B peak = 18,600 Nm wheel;
  * in 2nd gear = 298.6 Nm/motor shaft, ~0.86 m/s^2 retardation at 49 t GVW / 80 km/h) */
 #define VDC_REGEN_MAX_TRQ_WHEEL_NM            (18600.0f)
 #define VDC_REGEN_FADE_START_KMH              (5.0f)
-#define VDC_REGEN_STEP_RATE_WHEEL_NM_S        (1200.0f)
+#define VDC_REGEN_STEP_RATE_WHEEL_NM_S        (15000.0f) /* v2026.12.31.11: ~1.2 s to 18,600 Nm peak regen */
 /* Gen 2 smoothness: fault derate factor rate limits (per second), pending calibration */
 #define VDC_DERATE_DOWN_RATE_PER_S            (1.5f)
 #define VDC_DERATE_UP_RATE_PER_S              (0.5f)
 /* Gen 2 smoothness: final per-motor wheel torque slew limit outside shift / isolation (Nm/s) */
-#define VDC_OUT_SLEW_WHEEL_NM_S               (1200.0f)
+#define VDC_OUT_SLEW_WHEEL_NM_S               (18000.0f) /* v2026.12.31.11: per-motor wheel slew scaled to 32k/33k Nm map */
 /* Per-motor wheel limit while a 2-gear shift or single-motor isolation ramp is active (Nm/s).
  * v2026.12.31.2: Gen 1 fastest torque-cut step is 22 Nm shaft / 10 ms = 2,200 Nm/s shaft,
  * = 140,468 wheel Nm/s on a 2-gear motor in 1st gear (x63.849). Use that as the ceiling. */

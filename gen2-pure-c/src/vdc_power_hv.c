@@ -130,9 +130,15 @@ void vdc_hv_step(vdc_hv_ctx_t *ctx, const vdc_hv_in_t *in,
             case VDC_HV_LV_WAKE:
                 if (!in->key_on) {
                     ctx->state = VDC_HV_OFF;
-                } else if (in->start_req && (!ctx->precharge_timeout_latched)) {
-                    ctx->precharge_elapsed_ms = 0U;
-                    ctx->state = VDC_HV_PRECHARGE;
+                } else {
+                    if (ctx->precharge_timeout_latched &&
+                        precharge_converged(in->pack_volt_v, in->dc_bus_volt_v)) {
+                        ctx->precharge_timeout_latched = false;
+                    }
+                    if (in->start_req && (!ctx->precharge_timeout_latched)) {
+                        ctx->precharge_elapsed_ms = 0U;
+                        ctx->state = VDC_HV_PRECHARGE;
+                    }
                 }
                 break;
 
@@ -171,10 +177,22 @@ void vdc_hv_step(vdc_hv_ctx_t *ctx, const vdc_hv_in_t *in,
 
             case VDC_HV_EMERG_OFF:
             default:
-                /* Require full key-off cycle and cleared faults to leave EMERG_OFF */
-                if ((!in->key_on) && (!ctx->contactor_weld_latched)) {
+                /* Entered here only when !hard_emerg && !ctx->contactor_weld_latched.
+                 * v2026.12.31.10 (P0-1): allow clean recovery to LV_WAKE once HVIL/L5
+                 * clears (and no weld latch), and clear precharge_timeout_latched if DC
+                 * bus later converges, so a transient boot glitch never permanently
+                 * locks out HV & DCDC1/DCDC2. Contactor weld remains permanently latched. */
+                if (!in->key_on) {
                     ctx->precharge_timeout_latched = false;
                     ctx->state = VDC_HV_OFF;
+                } else {
+                    if (ctx->precharge_timeout_latched &&
+                        precharge_converged(in->pack_volt_v, in->dc_bus_volt_v)) {
+                        ctx->precharge_timeout_latched = false;
+                    }
+                    if (!ctx->precharge_timeout_latched) {
+                        ctx->state = VDC_HV_LV_WAKE;
+                    }
                 }
                 break;
         }

@@ -1,9 +1,9 @@
 # Windrose Gen 2 VDC — Static Analysis & MISRA C:2012 Compliance Report
 
-- **Application Version**: `v2026.12.31.9` (`Windrose_VDC_Gen2_Global_v2026.12.31.9`)
+- **Application Version**: `v2026.12.31.11` (`Windrose_VDC_Gen2_Global_v2026.12.31.11`)
 - **Date**: 2026-12-31 (Asia/Shanghai)
 - **Scope**: All 25 pure-C application modules (`src/*.c`) and public headers (`include/*.h`)
-- **Comment Density**: **27.29%** (5,150 comment lines / 18,872 total lines across `src/*.c` and `include/*.h`)
+- **Comment Density**: **27.95%** (5,325 comment lines / 19,050 total lines across `src/*.c` and `include/*.h`)
 
 ## 1. Toolchain & Gate Results
 | Gate | Tool & Flags | Result |

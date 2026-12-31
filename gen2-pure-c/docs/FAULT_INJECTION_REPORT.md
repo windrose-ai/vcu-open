@@ -1,6 +1,6 @@
 # Windrose Gen 2 VDC — Automated FMEA Single-Point Fault Injection Report
 
-- **Application Version**: `v2026.12.31.9` (`Windrose_VDC_Gen2_Global_v2026.12.31.9`)
+- **Application Version**: `v2026.12.31.11` (`Windrose_VDC_Gen2_Global_v2026.12.31.11`)
 - **Test Suite**: `tests/test_fault_injection.c` (compiled with `-O2 -Wall -Wextra -Werror -Wshadow -Wundef -Wstrict-prototypes -Wconversion -std=c99`)
 - **Result**: **12 / 12 PASS (0 FAIL)**
 

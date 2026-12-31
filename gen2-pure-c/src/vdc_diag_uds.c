@@ -28,8 +28,13 @@
 #include "vdc_adaptive_cfg.h"
 #include <string.h>
 
+/** Number of core VDC DTC slots tracked in RAM and mirrored to EEPROM (0x19 02 FF). */
 #define VDC_CORE_DTC_COUNT (24U)
+/** ISO 14229-1 S3_Server session timeout (5000 ms): reverts Extended/Programming
+ *  session back to Default (0x01) and clears SecurityAccess unlock if TesterPresent
+ *  (0x3E) stops arriving, preventing a forgotten unlocked diagnostic session. */
 #define VDC_UDS_S3_DEFAULT_MS (5000U)
+/** Maximum single-frame CAN-FD UDS response payload buffer (64 bytes, DLC=15). */
 #define VDC_UDS_RESP_BUF (64U)
 
 static vdc_uds_server_t g_srv;

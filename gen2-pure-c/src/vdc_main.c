@@ -65,6 +65,8 @@ static bool  g_out_prev_safety_zero = true;
 static bool  g_prev_creep_rollback  = false;
 static bool  g_prev_creep_hold_fail = false;
 static bool  g_prev_creep_saturated = false;
+/* v2026.12.31.10 (P0-1): 200 ms continuous-invalid HVIL open debounce counter (ms) */
+static uint16_t g_hvil_open_ms      = 0U;
 
 /**
  * @brief   Execute get_motor_ratio operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
@@ -217,9 +219,20 @@ static float compute_dc_bus_volt_v(const vdc_can_rx_state_t *rx)
     uint8_t mask = (g_rt.f010_cfg.motor_active_mask != 0U)
                        ? (uint8_t)(g_rt.f010_cfg.motor_active_mask & 0x0FU) : 0x0FU;
     for (i = 0U; i < VDC_MCU_COUNT; i++) {
-        if (((mask & (1U << i)) != 0U) && (rx->mcu_dc_bus_volt_v[i] > vmax)) {
+        if (((mask & (1U << i)) != 0U) &&
+            vdc_is_finite_f32(rx->mcu_dc_bus_volt_v[i]) &&
+            (rx->mcu_dc_bus_volt_v[i] > vmax)) {
             vmax = rx->mcu_dc_bus_volt_v[i];
         }
+    }
+    /* v2026.12.31.10 (P0-1): DC bus voltage selection for precharge convergence.
+     *    Prefer online MCU DC-link feedback (V); when MCUs have not yet powered
+     *    up on LV boot (e.g., 1-GDC-104 cold start), fall back to PDU input DC
+     *    bus voltage (0x18022778, V) so precharge convergence is detected and
+     *    DCDC1/DCDC2 28V auxiliary charging can start. Fall back when
+     * Grebo MCU FB2 dc_bus_volt_v is still 0.0 V during precharge / early startup. */
+    if (vdc_is_finite_f32(rx->pdu_input_volt_v) && (rx->pdu_input_volt_v > vmax)) {
+        vmax = rx->pdu_input_volt_v;
     }
     return vmax;
 }
@@ -320,15 +333,34 @@ static void task_l10ms(void)
             any_mcu_hvil_fault = true;
         }
     }
-    hvil_ok = vdc_hal_ipwm_hvil_closed(g_rt.hal_in.ipwm_period[VDC_IPWM_HVIL_IN],
-                                       g_rt.hal_in.ipwm_duty_x10[VDC_IPWM_HVIL_IN]) &&
-              !any_mcu_hvil_fault;
+    {
+        /* v2026.12.31.10 (P0-1): 200 ms continuous-invalid HVIL debounce.
+         * Before the first valid IPWM sample after boot (period=0, duty=0), keep
+         * debounced HVIL closed during the 200 ms settle window so we never latch
+         * VDC_FLT_HVIL_OPEN (0x10A930) + VDC_HV_EMERG_OFF on a boot glitch. */
+        bool hvil_raw = vdc_hal_ipwm_hvil_closed(g_rt.hal_in.ipwm_period[VDC_IPWM_HVIL_IN],
+                                                 g_rt.hal_in.ipwm_duty_x10[VDC_IPWM_HVIL_IN]) &&
+                        !any_mcu_hvil_fault;
+        if (hvil_raw) {
+            g_hvil_open_ms = 0U;
+            hvil_ok = true;
+        } else {
+            if (g_hvil_open_ms < VDC_HVIL_OPEN_DEBOUNCE_MS) {
+                g_hvil_open_ms = (uint16_t)(g_hvil_open_ms + VDC_DT_10MS_U16);
+            }
+            hvil_ok = (g_hvil_open_ms < VDC_HVIL_OPEN_DEBOUNCE_MS);
+        }
+    }
     g_rt.hvil_closed = hvil_ok;
 
     mcu_max_t = compute_max_mcu_temp_c(&g_rt.can_rx);
     dc_bus_v  = compute_dc_bus_volt_v(&g_rt.can_rx);
 
-    /* 1. Safety Monitor (un-maskable HVIL, dual-air, pedal plausibility, BOA, CAN watchdogs) */
+    /* 1. EGAS Level 1 Safety Monitor (10 ms slot):
+     *    Supervises un-maskable HVIL (200 ms debounced), dual-circuit air brake
+     *    pressure (kPa, CAN AIR1 with ADC fallback), dual-channel accelerator
+     *    pedal plausibility (mV), Brake-Override (BOA), isolation/thermal-runaway
+     *    fault levels, and BMS/MCU/EBS/TCU CAN RX freshness watchdogs. */
     (void)memset(&s_in, 0, sizeof(s_in));
     s_in.pedal_ad1_mv        = vdc_hal_adc_to_5v_mv(g_rt.hal_in.adc_raw[VDC_ADC_ACC_PEDAL1]);
     s_in.pedal_ad2_mv        = vdc_hal_adc_to_5v_mv(g_rt.hal_in.adc_raw[VDC_ADC_ACC_PEDAL2]);
@@ -361,15 +393,28 @@ static void task_l10ms(void)
                                 vdc_diag_uds_workshop_hv_request_active();
     hv_in.hvil_closed         = hvil_ok;
     hv_in.isolation_lv3_fault = s_in.isolation_lv3_fault;
+    /* v2026.12.31.10 (P0-1): Break EMERG_OFF feedback deadlock.
+     *    When HV state is EMERG_OFF, MCU enable is forced false which sets
+     *    mcu_sys_out.request_hv_shutdown = true; feeding that back into
+     *    hv_in.emerg_fault would permanently trap the HV state machine.
+     *    Gate mcu_sys_out.request_hv_shutdown by (state != EMERG_OFF)
+     * to break the circular deadlock where EMERG_OFF -> contactor_tripped -> request_hv_shutdown
+     * -> emerg_hv_off_req -> EMERG_OFF permanently prevented recovery after HVIL closed again.
+     * Genuine HVIL/isolation/BMS L5 and weld latches still feed vdc_hv_step directly. */
     hv_in.emerg_hv_off_req    = vdc_diag_uds_take_workshop_force_off() ||
                                 g_rt.safety_out.request_emerg_hv_off ||
-                                (g_rt.mcu_sys_out.request_hv_shutdown && (g_rt.supp_out.veh_state == VDC_SUPP_ST_READY));
+                                (g_rt.mcu_sys_out.request_hv_shutdown &&
+                                 (g_rt.supp_out.veh_state == VDC_SUPP_ST_READY) &&
+                                 (g_rt.hv_out.state != VDC_HV_EMERG_OFF));
     hv_in.fault_level         = g_rt.safety_out.fault_level;
     hv_in.pack_volt_v         = g_rt.can_rx.bms_pack_volt_v;
     hv_in.dc_bus_volt_v       = dc_bus_v;
-    hv_in.main_neg_fb_closed  = g_rt.hv_out.cmd_main_neg_close || g_rt.can_rx.bms_neg_rly_weld;
-    hv_in.main_pos_fb_closed  = g_rt.hv_out.cmd_main_pos_close;
-    hv_in.prechg_fb_closed    = g_rt.hv_out.cmd_prechg_close;
+    /* v2026.12.31.10 (P0-1): Remove command-echo contactor feedback; use real BMS
+     * negative-relay weld flag (0x18FF3968..6D B4[1]). Do not wire raw relay-closed
+     * status into weld detection because BMS/PDU may already be closed on warm reboot. */
+    hv_in.main_neg_fb_closed  = g_rt.can_rx.bms_neg_rly_weld;
+    hv_in.main_pos_fb_closed  = false;
+    hv_in.prechg_fb_closed    = false;
     vdc_hv_step(&g_rt.hv_ctx, &hv_in, VDC_DT_10MS_U16, &g_rt.hv_out);
 
     /* 2b. Single Adaptive HEX: refresh F010 market config & run MCU supplier auto-detect */
@@ -536,6 +581,10 @@ static void task_l10ms(void)
         if (g_rt.l2_mon_out.force_zero_torque) {
             g_rt.torque_out.target_wheel_trq_nm = 0.0f;
             g_rt.torque_out.regen_wheel_trq_nm  = 0.0f;
+        } else {
+            /* v2026.12.31.11: Enforce EGAS L2 computed derate/cap on active torque commands. */
+            g_rt.torque_out.target_wheel_trq_nm = g_rt.l2_mon_out.safe_drive_trq_nm;
+            g_rt.torque_out.regen_wheel_trq_nm  = g_rt.l2_mon_out.safe_regen_trq_nm;
         }
     }
 
@@ -1168,6 +1217,8 @@ void vdc_main_init(const vdc_mcu_brand_t per_motor_cfg[VDC_MCU_COUNT])
     g_prev_creep_rollback  = false;
     g_prev_creep_hold_fail = false;
     g_prev_creep_saturated = false;
+    g_hvil_open_ms         = 0U;
+    g_rt.hvil_closed       = true;
     vdc_nvm_init();
     (void)vdc_nvm_load_all(NULL);
 

@@ -98,7 +98,7 @@ To protect production fleet security and third-party intellectual property, this
 
 ---
 
-## Automotive-Grade Verification Evidence (`v2026.12.31.9`)
+## Automotive-Grade Verification Evidence (`v2026.12.31.11`)
 
 - **Strict ISO C99 + MISRA C:2012**: 0 compiler warnings under `-O2 -std=c99 -Wall -Wextra -Werror -Wshadow -Wundef -Wstrict-prototypes -Wconversion`, 0 `cppcheck 2.17.1` native warnings, 0 dynamic memory allocations, 0 recursion, 0 MISRA C:2012 Mandatory violations ([MISRA Compliance Report](docs/MISRA_COMPLIANCE_REPORT.md)).
 - **Independent EGAS Level 2 Torque Safety Monitor**: `include/vdc_safety_monitor.h` / `src/vdc_safety_monitor.c` independently supervises dual-channel pedal plausibility, unconditional brake-override (BOA), speed/gear/HV/NaN physical envelopes, and single-motor fault derating with 1-cycle (10 ms) zero-torque cut (26/26 unit tests PASS).

@@ -27,7 +27,7 @@
 #include "vdc_shift_tcu.h"
 #include "vdc_config.h"
 
-#define VDC_WHEEL_CIRC_M             (3.25f) /* 315/80R22.5 approximate rolling circumference */
+#define VDC_WHEEL_CIRC_M             (2.0f * 3.14159265f * VDC_TIRE_ROLL_RADIUS_M) /* v2026.12.31.11: 3.1101767 m, unified with 0.495 m tire radius */
 #define VDC_SYNC_RPM_TOLERANCE       (80.0f)
 #define VDC_SHIFT_RESTORE_MS         (100U)
 

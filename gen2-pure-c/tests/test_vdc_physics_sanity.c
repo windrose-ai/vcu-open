@@ -523,12 +523,61 @@ static void test_p0_uds_gates_and_null_safety(void)
     }
 }
 
+static void test_v11_drivability_ramp_timing(void)
+{
+    vdc_torque_ctx_t ctx;
+    vdc_torque_in_t  in;
+    vdc_torque_out_t out;
+    uint32_t         k;
+    uint32_t         rise_ticks = 0U;
+    uint32_t         fall_ticks = 0U;
+
+    vdc_torque_init(&ctx);
+    memset(&in, 0, sizeof(in));
+    in.hv_ready           = true;
+    in.gear               = VDC_GEAR_D;
+    in.drive_mode         = VDC_MODE_ECO;
+    in.pedal_pct          = 100.0f;
+    in.veh_speed_kmh      = 5.0f;
+    in.signed_veh_speed_kmh = 5.0f;
+    in.veh_mass_kg        = 49000.0f;
+    in.safety_derate_factor = 1.0f;
+    in.motor_active_mask  = 0x0FU;
+    
+    /* 0 -> 32,000 Nm wheel torque build time: must reach >= 31,500 Nm in 1.2..1.8 s */
+    for (k = 1U; k <= 250U; k++) {
+        vdc_torque_step(&ctx, &in, VDC_DT_10MS_S, &out);
+        if ((rise_ticks == 0U) && (out.target_wheel_trq_nm >= 31500.0f)) {
+            rise_ticks = k;
+        }
+    }
+    PHYS_ASSERT((rise_ticks >= 120U) && (rise_ticks <= 180U),
+                "v2026.12.31.11: 0->32,000 Nm wheel torque builds in 1.2..1.8 s");
+
+    /* Pedal release drop time: 32,000 Nm -> <= 100 Nm in <= 1.5 s (150 ticks) */
+    in.pedal_pct       = 0.0f;
+    in.veh_speed_kmh   = 20.0f;
+    in.signed_veh_speed_kmh = 20.0f;
+    for (k = 1U; k <= 200U; k++) {
+        vdc_torque_step(&ctx, &in, VDC_DT_10MS_S, &out);
+        if ((fall_ticks == 0U) && (out.target_wheel_trq_nm <= 100.0f)) {
+            fall_ticks = k;
+        }
+    }
+    PHYS_ASSERT((fall_ticks > 0U) && (fall_ticks <= 150U),
+                "v2026.12.31.11: pedal release drops 32,000 Nm -> <=100 Nm in <= 1.5 s");
+    printf("  [v2026.12.31.11 RAMP] 0->31,500 Nm = %.2f s (%u ticks) | release->0 = %.2f s (%u ticks)\n",
+           (double)rise_ticks * 0.01, (unsigned)rise_ticks,
+           (double)fall_ticks * 0.01, (unsigned)fall_ticks);
+}
+
 int main(void)
 {
     printf("=== Windrose VDC Gen 2 Independent Physical-Sanity & P0 Gate Suite ===\n");
     test_1st_2nd_gear_power_eco_and_gen1_ref();
     test_regen_physics_sanity();
     test_p0_uds_gates_and_null_safety();
+    test_v11_drivability_ramp_timing();
     printf("\nPHYSICS SANITY PASSED: %d  FAILED: %d  TOTAL: %d\n",
            g_pass, g_fail, g_pass + g_fail);
     return (g_fail == 0) ? 0 : 1;
