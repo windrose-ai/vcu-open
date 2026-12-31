@@ -1,0 +1,132 @@
+VERSION ""
+
+NS_ :
+	NS_DESC_
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+	CAT_DEF_
+	CAT_
+	FILTER
+	BA_DEF_DEF_
+	EV_DATA_
+	ENVVAR_DATA_
+	SGTYPE_
+	SGTYPE_VAL_
+	BA_DEF_SGTYPE_
+	BA_SGTYPE_
+	SIG_TYPE_REF_
+	VAL_TABLE_
+	SIG_GROUP_
+	SIG_VALTYPE_
+	SIGTYPE_VALTYPE_
+	BO_TX_BU_
+	BA_DEF_REL_
+	BA_REL_
+	BA_DEF_DEF_REL_
+	BU_SG_REL_
+	BU_EV_REL_
+	BU_BO_REL_
+	SG_MUL_VAL_
+
+BS_:
+
+BU_: VCU TGW OBD
+
+BO_ 2566871591 VCU_TGW5_Gen2_Diag: 64 VCU
+ SG_ MCU1_CoolantTemp_G2 : 0|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU2_CoolantTemp_G2 : 8|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU3_CoolantTemp_G2 : 16|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU4_CoolantTemp_G2 : 24|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU1_RotDir_G2 : 32|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU2_RotDir_G2 : 33|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU3_RotDir_G2 : 34|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU4_RotDir_G2 : 35|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU1_Online_G2 : 36|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU2_Online_G2 : 37|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU3_Online_G2 : 38|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU4_Online_G2 : 39|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ MCU1_AvailTorqueLim_G2 : 40|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU2_AvailTorqueLim_G2 : 48|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU3_AvailTorqueLim_G2 : 56|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU4_AvailTorqueLim_G2 : 64|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU1_SwVersion_G2 : 72|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ MCU2_SwVersion_G2 : 80|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ MCU3_SwVersion_G2 : 88|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ MCU4_SwVersion_G2 : 96|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ PDU_MainDriveRelaySts_G2 : 104|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_AuxDriveRelaySts_G2 : 106|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_WPTCRelaySts_G2 : 108|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_PTCRelaySts_G2 : 110|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_DCChgAPosRelaySts_G2 : 112|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_DCChgANegRelaySts_G2 : 114|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_DCChgBPosRelaySts_G2 : 116|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_DCChgBNegRelaySts_G2 : 118|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_LV_Bat_Low_G2 : 120|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ PDU_LV_Bat_High_G2 : 121|1@1+ (1,0) [0|1] "" TGW,OBD
+ SG_ PDU_Work_Status_G2 : 122|2@1+ (1,0) [0|3] "" TGW,OBD
+ SG_ PDU_DTC_Level_G2 : 124|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ PDU_Input_Voltage_G2 : 128|16@1+ (0.1,0) [0|6553.5] "V" TGW,OBD
+ SG_ GSM_RawGearPos_G2 : 144|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ VCU_LogicGear_G2 : 148|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ GSM_Fault_G2 : 152|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ TWV_L_PosRes_G2 : 160|8@1+ (1,0) [0|255] "%" TGW,OBD
+ SG_ TWV_L_FaultBitmap_G2 : 168|12@1+ (1,0) [0|4095] "" TGW,OBD
+ SG_ TWV_R_PosRes_G2 : 184|8@1+ (1,0) [0|255] "%" TGW,OBD
+ SG_ TWV_R_FaultBitmap_G2 : 192|12@1+ (1,0) [0|4095] "" TGW,OBD
+ SG_ CMU_AllowPeakDischg_kW_G2 : 208|16@1+ (0.1,0) [0|6553.5] "kW" TGW,OBD
+ SG_ CMU_AllowContDischg_kW_G2 : 224|16@1+ (0.1,0) [0|6553.5] "kW" TGW,OBD
+ SG_ CMU_AllowPeakChg_kW_G2 : 240|16@1+ (0.1,0) [0|6553.5] "kW" TGW,OBD
+ SG_ CMU_AllowContChg_kW_G2 : 256|16@1+ (0.1,0) [0|6553.5] "kW" TGW,OBD
+ SG_ ChgPortA_GunType_G2 : 272|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortA_GunState_G2 : 276|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortA_CPState_G2 : 280|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortA_DCChgStage_G2 : 284|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortB_GunType_G2 : 288|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortB_GunState_G2 : 292|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortB_CPState_G2 : 296|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortB_DCChgStage_G2 : 300|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ ChgPortA_CCS_Volt_V_G2 : 304|16@1+ (0.1,0) [0|6553.5] "V" TGW,OBD
+ SG_ ChgPortA_CCS_Curr_A_G2 : 320|16@1+ (0.1,0) [0|6553.5] "A" TGW,OBD
+ SG_ ChgPortB_CCS_Volt_V_G2 : 336|16@1+ (0.1,0) [0|6553.5] "V" TGW,OBD
+ SG_ ChgPortB_CCS_Curr_A_G2 : 352|16@1+ (0.1,0) [0|6553.5] "A" TGW,OBD
+ SG_ VCU_PT_CfgFlags_G2 : 368|8@1+ (1,0) [0|255] "" TGW,OBD
+ SG_ VCU_PT_TcuMode_G2 : 376|4@1+ (1,0) [0|15] "" TGW,OBD
+ SG_ VCU_TGW5_RollCnt_G2 : 380|4@1+ (1,0) [0|15] "" TGW,OBD
+
+CM_ BO_ 2566871591 "Gen 2 VCU C7 diagnostic summary frame (0x18FF5A27, CAN-FD 64B, 1000ms important-status tier) carrying private-CAN powertrain/HV/thermal/charging signals not visible on CANFD7 (M_CAN7).";
+CM_ SG_ 2566871591 TWV_L_FaultBitmap_G2 "Bits 0..11 directly mirror 0x18FF7F81 TWV_L_status fault bits (MotorOpen..CmdPosErr).";
+CM_ SG_ 2566871591 TWV_R_FaultBitmap_G2 "Bits 0..11 directly mirror 0x18FF7F82 TWV_R_status fault bits (MotorOpen..CmdPosErr).";
+CM_ SG_ 2566871591 VCU_PT_CfgFlags_G2 "Bit0=Thermal6(BLR1/2,WPTC1/2,TWV_L/R), Bit1=DCDC_H, Bit2=TCU_A, Bit3=ChargingMirror(BMS+Charger).";
+CM_ SG_ 2566871591 VCU_PT_TcuMode_G2 "0=ALL(10ms), 1=THROTTLE_50MS, 2=THROTTLE_100MS, 3=KEY_ONLY_100MS.";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ BO_ "VFrameFormat" ENUM "StandardCAN","ExtendedCAN","reserved","J1939PG","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","reserved","StandardCAN_FD","ExtendedCAN_FD";
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_DEF_DEF_ "VFrameFormat" "ExtendedCAN_FD";
+BA_ "GenMsgCycleTime" BO_ 2566871591 1000;
+BA_ "VFrameFormat" BO_ 2566871591 15;
+
+BO_ 2566871847 VCU_CritTherm_G2: 16 VCU
+ SG_ MCU1_CoolantTemp_Fast_G2 : 0|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU2_CoolantTemp_Fast_G2 : 8|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU3_CoolantTemp_Fast_G2 : 16|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU4_CoolantTemp_Fast_G2 : 24|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU1_MotorTemp_Fast_G2 : 32|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU2_MotorTemp_Fast_G2 : 40|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU3_MotorTemp_Fast_G2 : 48|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU4_MotorTemp_Fast_G2 : 56|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ DrvLoop_CoolantInlet_Fast_G2 : 64|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ DrvLoop_CoolantOutlet_Fast_G2 : 72|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ CMU_MaxCellTemp_Fast_G2 : 80|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ CMU_MinCellTemp_Fast_G2 : 88|8@1+ (1,-40) [-40|215] "degC" TGW,OBD
+ SG_ MCU1_AvailTorqueLim_Fast_G2 : 96|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU2_AvailTorqueLim_Fast_G2 : 104|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU3_AvailTorqueLim_Fast_G2 : 112|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+ SG_ MCU4_AvailTorqueLim_Fast_G2 : 120|8@1+ (5,-600) [-600|600] "Nm" TGW,OBD
+
+CM_ BO_ 2566871847 "Gen 2 critical thermal fast frame (0x18FF5B27, CAN-FD 16B, VCU_CRIT_THERM_CYCLE_MS default 20ms). Primary carrier of MCU coolant, motor winding temp, drive-loop coolant inlet/outlet, battery cell max/min temp, and MCU available torque limit.";
+CM_ SG_ 2566871847 MCU1_CoolantTemp_Fast_G2 "Raw byte copied from MCU1 0x18042774 data[2]. E700 DBC names this MCU1_CoolingWater_Temp with factor (1,-40); factory source comment says raw deg C. Same encoding as TGW5.";
+BA_ "GenMsgCycleTime" BO_ 2566871847 20;
+BA_ "VFrameFormat" BO_ 2566871847 15;

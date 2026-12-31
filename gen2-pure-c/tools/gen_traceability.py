@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Bidirectional Requirements Traceability Generator for Windrose Gen 2 VDC.
+Bidirectional Requirements Traceability Generator for Windrose Gen 2 VCU.
 Parses [REQ-*] tags from src/*.c, include/*.h, and tests/*.c, verifies 100%
 bidirectional coverage (every requirement -> implementation -> test), and writes
 docs/REQUIREMENTS_TRACEABILITY.md.
@@ -66,9 +66,9 @@ def main():
     covered = sum(1 for k in REQ_CATALOG if impl[k] and test_map[k])
 
     lines = [
-        "# Windrose Gen 2 VDC — Bidirectional Requirements Traceability Matrix",
+        "# Windrose Gen 2 VCU — Bidirectional Requirements Traceability Matrix",
         "",
-        "- **Application Version**: `v2026.12.31.11`",
+        "- **Application Version**: `v2026.12.31.12`",
         "- **Generator**: `tools/gen_traceability.py` (automated AST/tag scan of `src/*.c`, `include/*.h`, `tests/*.c`)",
         f"- **Coverage**: **{covered} / {total} ({100.0 * covered / total:.1f}%)** bidirectional (Requirement -> Implementation -> Verification Test)",
         "",

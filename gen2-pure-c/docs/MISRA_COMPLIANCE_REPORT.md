@@ -1,6 +1,6 @@
-# Windrose Gen 2 VDC — Static Analysis & MISRA C:2012 Compliance Report
+# Windrose Gen 2 VCU — Static Analysis & MISRA C:2012 Compliance Report
 
-- **Application Version**: `v2026.12.31.11` (`Windrose_VDC_Gen2_Global_v2026.12.31.11`)
+- **Application Version**: `v2026.12.31.12` (`Windrose_VCU_Gen2_Global_v2026.12.31.12`)
 - **Date**: 2026-12-31 (Asia/Shanghai)
 - **Scope**: All 25 pure-C application modules (`src/*.c`) and public headers (`include/*.h`)
 - **Comment Density**: **27.95%** (5,325 comment lines / 19,050 total lines across `src/*.c` and `include/*.h`)
@@ -21,7 +21,7 @@ Every remaining MISRA C:2012 addon finding is an Advisory or well-bounded contex
 | MISRA Rule | Category | Safety Rationale for Documented Deviation |
 | :--- | :---: | :--- |
 | Rule 15.5 (single point of exit) | Advisory | Early-return null-pointer and NaN guard clauses at function entry prevent deep nesting and eliminate null-dereference risk on safety-critical paths. |
-| Rule 2.5 / 2.3 (unused macros/typedefs) | Advisory | Configuration headers (`vdc_config.h`, `vdc_types.h`, `vdc_can_codec.h`) retain complete Gen 1 / DBC hardware constants and compatibility aliases for cross-market maintainability. |
+| Rule 2.5 / 2.3 (unused macros/typedefs) | Advisory | Configuration headers (`vcu_config.h`, `vcu_types.h`, `vcu_can_codec.h`) retain complete Gen 1 / DBC hardware constants and compatibility aliases for cross-market maintainability. |
 | Rule 8.7 / 8.9 (external linkage / object scope) | Advisory | Public module APIs are exposed for unit tests, SIL simulation harnesses, and future open-source integration. |
 | Rule 12.1 (explicit precedence parentheses) | Advisory | Standard arithmetic/logical expressions verified by `-Werror -Wparentheses` and independent unit/SIL tests. |
 | Rule 15.7 (final `else` on `if..else if`) | Required (stylistic) | Used only where default output struct is zero-initialized via `memset(..., 0, sizeof(*out))` prior to dispatch; zero uninitialized paths verified by `-Werror` and UBSan. |

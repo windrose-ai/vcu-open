@@ -1,0 +1,7 @@
+
+build_host/
+build_tc297/
+*security_local*
+*.gcov
+*.gcda
+*.gcno
