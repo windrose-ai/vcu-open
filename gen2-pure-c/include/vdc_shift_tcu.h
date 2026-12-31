@@ -1,0 +1,96 @@
+/**
+ * @file    vdc_shift_tcu.h
+ * @brief   TCU / Gearbox Shift-in-Motion, 2-Gear Sync & Torque-Fill State Machine
+ * @author  Wen Han (韩文), Windrose Technology
+ * @date    2026-12-29
+ *
+ * Enforces verified Windrose rules:
+ * - N -> D/R requires HV Ready, brake pressed, and speed <= 0.5 km/h.
+ * - Without Ready, ChangeGearSts = 4 and logic gear stays N.
+ * - Ready drop in D/R at low speed returns logic gear to N.
+ * - Return to N allowed at KEYON; physical shift hold >= 200 ms.
+ * - 2-gear shift coordinates torque cut -> neutral -> speed sync -> engage while
+ *   fixed-ratio motors provide seamless torque fill.
+ */
+#ifndef VDC_SHIFT_TCU_H
+#define VDC_SHIFT_TCU_H
+
+#include "vdc_types.h"
+
+#define VDC_SHIFT_MAX_ENGAGE_SPEED_KMH (0.5f)
+#define VDC_SHIFT_READY_DROP_SPEED_KMH (2.0f)
+#define VDC_SHIFT_REQ_HOLD_MS          (200U)
+/* Gen 2 shift speeds aligned to Gen 1 normal-mode calibration (Gen 1 source
+ * WH11_12_15_VDC_V1_1_03L_GLB_BW.c lines 3587 and 3590):
+ *   C_SC_VehShfSpd_T1to2_Norm = 12 km/h, C_SC_VehShfSpd_T2to1_Norm = 5 km/h.
+ * Gen 1 slope-mode values (T1to2_Slope = 25, T2to1_Slope = 8, lines 3588/3591) are
+ * wired into calc_slope_shift_speeds() via grade_est_pct (pending vehicle calibration). */
+#define VDC_SHIFT_UP_SPEED_KMH         (12.0f)
+#define VDC_SHIFT_DOWN_SPEED_KMH       (5.0f)
+#define VDC_SHIFT_UP_SPEED_SLOPE_KMH   (25.0f) /* Gen 1 slope value, pending vehicle cal */
+#define VDC_SHIFT_DOWN_SPEED_SLOPE_KMH (8.0f)  /* Gen 1 slope value, pending vehicle cal */
+#define VDC_SHIFT_PHASE_TIMEOUT_MS     (1500U)
+#define VDC_SHIFT_TIMEOUT_RETRY_BLOCK_MS (200U) /* Lets the 2-gear restore ramp (~40 ms) finish */
+
+typedef enum {
+    VDC_2G_PHASE_IDLE = 0U,
+    VDC_2G_PHASE_TORQUE_CUT,
+    VDC_2G_PHASE_NEUTRAL,
+    VDC_2G_PHASE_SPEED_SYNC,
+    VDC_2G_PHASE_ENGAGE,
+    VDC_2G_PHASE_TORQUE_RESTORE
+} vdc_2gear_phase_t;
+
+typedef struct {
+    bool       key_on;
+    bool       hv_ready;
+    bool       brake_valid;
+    float      veh_speed_kmh;
+    float      demanded_wheel_trq_nm;
+    float      motor_2g_speed_rpm;
+    vdc_gear_t driver_gear_req;
+    uint8_t    tcu_actual_gear;     /* TCU1: 0=N, 1=Low(63.849), 2=High(16.566) */
+    uint8_t    tcu2_actual_gear;    /* TCU2: same coding; both TCUs drive up/down decisions */
+    bool       tcu2_gear_valid;     /* False until a TCU2 gear frame was received: use TCU1 only */
+    bool       tcu_torque_cut_req;
+    float      grade_pct;           /* Road grade % (+ uphill, - downhill); active when grade_valid */
+    bool       grade_valid;
+    uint8_t    motor_active_mask; /* Bitmask bit0=M1..bit3=M4 (0 -> 0x0F default) */
+} vdc_shift_in_t;
+
+typedef struct {
+    vdc_gear_t        logic_gear;
+    uint8_t           tcu_target_gear_cmd;
+    uint8_t           change_gear_sts;       /* 0=OK, 4=NotReady */
+    bool              shift_in_progress;
+    bool              shift_denied;
+    bool              two_gear_torque_cut;   /* Cut request; MCU ctrl ramps the 2-gear share out/in */
+    /* torque_fill_req_nm removed: it was never consumed. The fill is computed by
+     * vdc_mcu_ctrl from the ramped per-motor 2-gear share, within motor limits. */
+    float             target_sync_rpm;
+    vdc_2gear_phase_t phase;
+    bool              shift_restore_hold;    /* Retry block after a stage timeout: 2-gear restore ramp running */
+    float             active_up_speed_kmh;   /* Slope-adjusted 1->2 upshift speed threshold */
+    float             active_down_speed_kmh; /* Slope-adjusted 2->1 downshift speed threshold */
+    bool              slope_shift_active;    /* True when slope-dependent shift schedule is active */
+    bool              upshift_inhibited_steep; /* True when steep uphill (>=10%) inhibits 1->2 upshift */
+} vdc_shift_out_t;
+
+typedef struct {
+    vdc_gear_t        logic_gear;
+    uint8_t           target_2gear;
+    vdc_2gear_phase_t phase;
+    uint16_t          hold_ms;
+    uint16_t          phase_ms;
+    vdc_gear_t        pending_gear_req;
+    uint16_t          retry_block_ms;   /* After a stage timeout, hold off restarting the shift */
+} vdc_shift_ctx_t;
+
+void vdc_shift_ctx_init(vdc_shift_ctx_t *ctx);
+void vdc_shift_ctx_step_10ms(vdc_shift_ctx_t *ctx, const vdc_shift_in_t *in, vdc_shift_out_t *out);
+
+/* Phase-1 compatible singleton wrappers */
+void vdc_shift_init(void);
+void vdc_shift_step_10ms(const vdc_shift_in_t *in, vdc_shift_out_t *out);
+
+#endif /* VDC_SHIFT_TCU_H */

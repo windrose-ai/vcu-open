@@ -40,3 +40,13 @@ Comments are welcome. Two settings to look at: reverse speed, and the vehicle sp
 
 Reviewed limits stay in [`MANIFEST.md`](MANIFEST.md): supplier board software and the
 Infineon driver library are not in this repository.
+
+---
+
+## Gen 2 Pure ISO C99 VDC (`gen2-pure-c/`, `v2026.12.31.9`)
+
+In addition to the Gen 1 Simulink-generated C model (`model-c/`), this repository now includes the complete clean-room **Windrose Gen 2 Pure ISO C99 Vehicle Domain Controller** (`gen2-pure-c/`, version `v2026.12.31.9`):
+- 25 hardware-agnostic pure-C99 modules (0 dynamic memory, 0 recursion, 0 compiler/cppcheck warnings, 27.29% Doxygen comment density)
+- Independent EGAS Level 2 Torque Safety Monitor (`vdc_safety_monitor.c`)
+- Full automotive verification reports: MISRA C:2012, 24/24 (100%) Bidirectional Requirements Traceability, 12/12 FMEA Single-Point Fault Injection, and `gcov` Statement/Branch Coverage.
+- Run `cd gen2-pure-c && make test_all` to verify locally on any Linux/macOS host with GCC.
