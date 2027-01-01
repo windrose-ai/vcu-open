@@ -22,17 +22,17 @@
 #include "vcu_config.h"
 
 #ifndef VCU_MCU_COUNT
-#define VCU_MCU_COUNT (4U)
+#define VCU_MCU_COUNT (4U) /* Number of drive motors / MCUs on the vehicle */
 #endif
 
-#define VCU_FACTORY_MCU_TYPE_ESPRIN (0U)
-#define VCU_FACTORY_MCU_TYPE_GREBO  (1U)
+#define VCU_FACTORY_MCU_TYPE_ESPRIN (0U) /* Factory C_FD_VehCfg_MCUType_enum value 0: Esprin (伊斯普林) */
+#define VCU_FACTORY_MCU_TYPE_GREBO  (1U) /* Factory C_FD_VehCfg_MCUType_enum nonzero/1: Grebo (格雷博) */
 
-#define VCU_MCU_CAN_LAYOUT_FACTORY_COMMON (0U)
-#define VCU_MCU_CAN_LAYOUT_UNKNOWN        (255U)
+#define VCU_MCU_CAN_LAYOUT_FACTORY_COMMON (0U) /* MCU CAN layout id: factory common layout */
+#define VCU_MCU_CAN_LAYOUT_UNKNOWN        (255U) /* MCU CAN layout id: unknown layout */
 
-#define VCU_PEER_LAYOUT_FACTORY_DEFAULT (0U)
-#define VCU_PEER_LAYOUT_UNSPECIFIED     (255U)
+#define VCU_PEER_LAYOUT_FACTORY_DEFAULT (0U) /* Peer ECU CAN layout id: factory default */
+#define VCU_PEER_LAYOUT_UNSPECIFIED     (255U) /* Peer ECU CAN layout id: unspecified */
 
 typedef enum {
     VCU_BRAND_ID_SRC_NONE         = 0U,
@@ -97,39 +97,106 @@ typedef struct {
     vcu_brand_conflict_event_t last_conflict;
 } vcu_brand_cfg_t;
 
+/**
+ * @brief Initialise the brand configuration with all four motors UNKNOWN (isolated), peer ECU layouts
+ *        unspecified and factory MCU type 0xFF, then refresh the unknown-motor status.
+ * @param cfg  Brand configuration (NULL ignored).
+ */
 void vcu_brand_cfg_init_unknown(vcu_brand_cfg_t *cfg);
 
+/**
+ * @brief Set each motor's brand from the per-motor configuration (F010[15..18]); valid identities are
+ *        marked confirmed safe. A NULL array sets all motors UNKNOWN.
+ * @param cfg  Brand configuration (NULL ignored).
+ * @param per_motor  Brand per motor, index 0..3.
+ */
 void vcu_brand_cfg_set_per_motor(vcu_brand_cfg_t *cfg,
                                  const vcu_mcu_brand_t per_motor[VCU_MCU_COUNT]);
 
+/**
+ * @brief Apply one factory MCU-type enumeration to all four motors and mark valid identities confirmed.
+ * @param cfg  Brand configuration (NULL ignored).
+ * @param mcu_type_enum  Factory MCU type enumeration.
+ */
 void vcu_brand_cfg_apply_factory_mcu_type_enum(vcu_brand_cfg_t *cfg, uint8_t mcu_type_enum);
 
+/**
+ * @brief Store the battery-type and ZF-type enumerations and set all peer ECU layouts (CDCU, BDCU,
+ *        BMS, TCU, EBS, TGW) to the factory default layout; marks the peer configuration valid.
+ * @param cfg  Brand configuration (NULL ignored).
+ * @param bat_type_enum  Battery type enumeration.
+ * @param zf_type_enum  ZF type enumeration.
+ */
 void vcu_brand_cfg_set_peer(vcu_brand_cfg_t *cfg,
                             uint8_t bat_type_enum,
                             uint8_t zf_type_enum);
 
+/**
+ * @brief Recompute unknown_mcu_mask and any_unknown_mcu; motors without a valid identity are forced
+ *        to UNKNOWN with unknown CAN layout.
+ * @param cfg  Brand configuration (NULL ignored).
+ */
 void vcu_brand_cfg_refresh_status(vcu_brand_cfg_t *cfg);
 
+/**
+ * @brief Tell whether command frames may be sent to a motor: its identity must be valid and use the
+ *        factory common CAN layout. UNKNOWN motors are not transmitted to.
+ * @param cfg  Brand configuration.
+ * @param motor_idx  Motor index 0..3.
+ * @return true if transmission is allowed.
+ */
 bool vcu_brand_cfg_mcu_tx_allowed(const vcu_brand_cfg_t *cfg, uint32_t motor_idx);
 
+/**
+ * @brief Validate a configured MCU brand. Grebo and Esprin (legacy) are returned unchanged; Generic
+ *        and illegal values resolve to UNKNOWN so the motor is isolated instead of silently assumed.
+ * @param configured  Configured brand.
+ * @return Resolved brand or VCU_MCU_BRAND_UNKNOWN.
+ */
 vcu_mcu_brand_t vcu_brand_cfg_resolve_mcu(vcu_mcu_brand_t configured);
 
+/**
+ * @brief Convert the factory MCU-type enumeration to the MCU brand (Esprin legacy or Grebo);
+ *        unknown values give UNKNOWN.
+ * @param mcu_type_enum  Factory MCU type enumeration.
+ * @return MCU brand.
+ */
 vcu_mcu_brand_t vcu_brand_from_factory_mcu_type_enum(uint8_t mcu_type_enum);
+/**
+ * @brief Convert an MCU brand back to the factory MCU-type enumeration.
+ * @param brand  MCU brand.
+ * @return Factory enumeration, or 0xFF for UNKNOWN/unsupported brands.
+ */
 uint8_t         vcu_factory_mcu_type_enum_from_brand(vcu_mcu_brand_t brand);
 
-/* Mark current valid brand as confirmed-safe (call after standstill bring-up). */
+/**
+ * @brief Mark a motor's current valid brand as the confirmed safe brand used by the adaptation policy.
+ * @param cfg  Brand configuration.
+ * @param motor_idx  Motor index 0..3.
+ */
 void vcu_brand_cfg_confirm_safe(vcu_brand_cfg_t *cfg, uint32_t motor_idx);
 
 /**
- * Try to adapt one motor brand from config/observed identity.
- * vehicle_moving: if true, runtime brand changes are rejected (keep confirmed / isolate).
- * Robustness wins over adaptivity on conflict/unknown/implausible.
+ * @brief Try to adapt one motor to an observed brand. Unknown proposals isolate the motor; a change
+ *        while the vehicle is moving keeps the last confirmed safe brand; at standstill an observation
+ *        that disagrees with a locked configuration keeps the confirmed brand; otherwise the
+ *        observation is accepted and confirmed.
+ * @param cfg  Brand configuration.
+ * @param motor_idx  Motor index 0..3.
+ * @param proposed  Observed brand.
+ * @param vehicle_moving  true if the vehicle is moving.
+ * @return Adaptation result (accepted, rejected keep safe, rejected isolate).
  */
 vcu_brand_adapt_result_t vcu_brand_cfg_try_adapt(vcu_brand_cfg_t *cfg,
                                                  uint32_t motor_idx,
                                                  vcu_mcu_brand_t proposed,
                                                  bool vehicle_moving);
 
+/**
+ * @brief Return the most recent brand conflict record.
+ * @param cfg  Brand configuration.
+ * @return Pointer to the last conflict, or NULL if cfg is NULL.
+ */
 const vcu_brand_conflict_event_t *vcu_brand_cfg_last_conflict(const vcu_brand_cfg_t *cfg);
 
 #endif /* VCU_BRAND_CFG_H */

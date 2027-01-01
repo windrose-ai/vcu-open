@@ -90,15 +90,13 @@ typedef struct
 
 static ChgGun_PortRt s_rt[CHG_GUN_NUM_PORTS];
 
-#define CHG_GUN_AGE_MAX (0xFFFEU)
+#define CHG_GUN_AGE_MAX (0xFFFEU) /* Saturation value for charge-gun signal age counters */
 
 /**
- * @brief   Execute ChgGun_AddSat operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   a                Validated input/state parameter.
- * @param   b                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Add two 16-bit values with saturation at 65535 (used for frame age timers in ms).
+ * @param a  First value.
+ * @param b  Second value.
+ * @return Saturated sum.
  */
 static ChgGun_U16 ChgGun_AddSat(ChgGun_U16 a, ChgGun_U16 b)
 {
@@ -111,11 +109,9 @@ static ChgGun_U16 ChgGun_AddSat(ChgGun_U16 a, ChgGun_U16 b)
 }
 
 /**
- * @brief   Execute ChgGun_Copy8 operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   dst              Validated input/state parameter.
- * @param   src              Validated input/state parameter.
+ * @brief Copy up to 8 payload bytes.
+ * @param dst  Destination.
+ * @param src  Source.
  */
 static void ChgGun_Copy8(ChgGun_U8 *dst, const ChgGun_U8 *src)
 {
@@ -155,11 +151,9 @@ static ChgGun_U8 ChgGun_GetBits(const ChgGun_U8 *d, ChgGun_U8 start, ChgGun_U8 l
 }
 
 /**
- * @brief   Execute ChgGun_FamilyOf operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   type             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the charging-standard family (GB/T, PLC/CCS, AC, unknown) of a detected gun type.
+ * @param type  Gun type.
+ * @return Family code.
  */
 static ChgGun_U8 ChgGun_FamilyOf(ChgGun_U8 type)
 {
@@ -186,11 +180,9 @@ static ChgGun_U8 ChgGun_FamilyOf(ChgGun_U8 type)
 }
 
 /**
- * @brief   Execute ChgGun_TypeFromCfg operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   cfg              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Map a configured charge-port standard code to a gun type.
+ * @param cfg  Configuration code.
+ * @return Gun type.
  */
 static ChgGun_U8 ChgGun_TypeFromCfg(ChgGun_U8 cfg)
 {
@@ -207,15 +199,14 @@ static ChgGun_U8 ChgGun_TypeFromCfg(ChgGun_U8 cfg)
 }
 
 /**
- * @brief   Execute ChgGun_UpdateFrame operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
- * @param   cal_id           Validated input/state parameter.
- * @param   cycle            Validated input/state parameter.
- * @param   age              Validated input/state parameter.
- * @param   seen             Validated input/state parameter.
- * @param   store            Validated input/state parameter.
+ * @brief If a received frame matches the calibrated ID, store its payload and reset its age; otherwise
+ *        leave the stored frame unchanged.
+ * @param f  Received frame.
+ * @param cal_id  Expected CAN ID.
+ * @param cycle  Nominal cycle (ms).
+ * @param age  Age counter (ms).
+ * @param seen  Seen flag.
+ * @param store  Stored payload.
  */
 static void ChgGun_UpdateFrame(const ChgGun_CanFrame *f, ChgGun_U32 cal_id, ChgGun_U16 cycle,
                                ChgGun_U16 *age, ChgGun_U8 *seen, ChgGun_U8 *store)
@@ -233,13 +224,11 @@ static void ChgGun_UpdateFrame(const ChgGun_CanFrame *f, ChgGun_U32 cal_id, ChgG
 }
 
 /**
- * @brief   Execute ChgGun_Fresh operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   seen             Validated input/state parameter.
- * @param   age              Validated input/state parameter.
- * @param   timeout          Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a stored frame has been seen and is not older than its timeout.
+ * @param seen  Seen flag.
+ * @param age  Age in ms.
+ * @param timeout  Timeout in ms.
+ * @return 1 if fresh, else 0.
  */
 static ChgGun_U8 ChgGun_Fresh(ChgGun_U8 seen, ChgGun_U16 age, ChgGun_U16 timeout)
 {
@@ -258,35 +247,34 @@ typedef struct
 
 /* CHARX EVC-100 enumerations (DBC VAL_ tables). */
 #define CHARX_PLUG_NOPLUG      (0U)
-#define CHARX_PLUG_PRESENT     (1U)
-#define CHARX_PLUG_AC_PRESENT  (2U)
-#define CHARX_PLUG_DEFECT      (3U)
-#define CHARX_PP_NOT_CONNECTED (0U)
-#define CHARX_PP_TYPE1_NOTLAT  (1U)
-#define CHARX_PP_TYPE1_LATCHED (2U)
-#define CHARX_PP_TYPE2_13A     (3U)
-#define CHARX_PP_TYPE2_20A     (4U)
-#define CHARX_PP_TYPE2_32A     (5U)
-#define CHARX_PP_TYPE2_63A     (6U)
-#define CHARX_MODE_NONE        (0U)
-#define CHARX_MODE_NOTSUP      (1U)
-#define CHARX_MODE_1           (2U)
-#define CHARX_MODE_2           (3U)
-#define CHARX_MODE_3           (4U)
-#define CHARX_MODE_4           (5U)
-#define CHARX_PROTO_DIN70121   (1U)
-#define CHARX_PROTO_ISO15118   (2U)
-#define CHARX_PROTO_NOTSUP     (3U)
-#define CHARX_PROTO_ISO20_DC   (4U)
-#define CHARX_PROTO_ISO20_AC   (5U)
+#define CHARX_PLUG_PRESENT     (1U) /* CHARX plug state: plug present */
+#define CHARX_PLUG_AC_PRESENT  (2U) /* CHARX plug state: AC plug present */
+#define CHARX_PLUG_DEFECT      (3U) /* CHARX plug state: plug defect */
+#define CHARX_PP_NOT_CONNECTED (0U) /* CHARX proximity state: not connected */
+#define CHARX_PP_TYPE1_NOTLAT  (1U) /* CHARX proximity: Type 1, not latched */
+#define CHARX_PP_TYPE1_LATCHED (2U) /* CHARX proximity: Type 1, latched */
+#define CHARX_PP_TYPE2_13A     (3U) /* CHARX proximity: Type 2 cable 13 A */
+#define CHARX_PP_TYPE2_20A     (4U) /* CHARX proximity: Type 2 cable 20 A */
+#define CHARX_PP_TYPE2_32A     (5U) /* CHARX proximity: Type 2 cable 32 A */
+#define CHARX_PP_TYPE2_63A     (6U) /* CHARX proximity: Type 2 cable 63 A */
+#define CHARX_MODE_NONE        (0U) /* CHARX charging mode: none */
+#define CHARX_MODE_NOTSUP      (1U) /* CHARX charging mode: not supported */
+#define CHARX_MODE_1           (2U) /* CHARX charging mode 1 */
+#define CHARX_MODE_2           (3U) /* CHARX charging mode 2 */
+#define CHARX_MODE_3           (4U) /* CHARX charging mode 3 */
+#define CHARX_MODE_4           (5U) /* CHARX charging mode 4 */
+#define CHARX_PROTO_DIN70121   (1U) /* CHARX protocol: DIN 70121 */
+#define CHARX_PROTO_ISO15118   (2U) /* CHARX protocol: ISO 15118 */
+#define CHARX_PROTO_NOTSUP     (3U) /* CHARX protocol: not supported */
+#define CHARX_PROTO_ISO20_DC   (4U) /* CHARX protocol: ISO 15118-20 DC */
+#define CHARX_PROTO_ISO20_AC   (5U) /* CHARX protocol: ISO 15118-20 AC */
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in ChgGun_IdentCharx.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-PWR-004]
- * @param   p                Validated input/state parameter.
- * @param   rt               Validated input/state parameter.
- * @param   id               Validated input/state parameter.
+ * @brief Identify the plug and charging standard of one port from the CHARX frames (plug present,
+ *        PP coding, mode, protocol).
+ * @param p  Port index.
+ * @param rt  Port runtime state.
+ * @param id  Identification output.
  */
 static void ChgGun_IdentCharx(ChgGun_U8 p, const ChgGun_PortRt *rt, ChgGun_Ident *id)
 {
@@ -437,12 +425,10 @@ static void ChgGun_IdentSif(ChgGun_U8 p, const ChgGun_PortIn *pin, const ChgGun_
 }
 
 /**
- * @brief   Execute ChgGun_IdentCc2 operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   p                Validated input/state parameter.
- * @param   pin              Validated input/state parameter.
- * @param   id               Validated input/state parameter.
+ * @brief Identify connection of one port from the CC2 voltage windows when other sources are absent.
+ * @param p  Port index.
+ * @param pin  Port inputs.
+ * @param id  Identification output.
  */
 static void ChgGun_IdentCc2(ChgGun_U8 p, const ChgGun_PortIn *pin, ChgGun_Ident *id)
 {
@@ -484,10 +470,8 @@ static void ChgGun_IdentCc2(ChgGun_U8 p, const ChgGun_PortIn *pin, ChgGun_Ident 
 }
 
 /**
- * @brief   Execute ChgGun_ResetPort operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   rt               Validated input/state parameter.
+ * @brief Reset one port's runtime state (stored frames, ages, stable result).
+ * @param rt  Port runtime state.
  */
 static void ChgGun_ResetPort(ChgGun_PortRt *rt)
 {
@@ -505,9 +489,7 @@ static void ChgGun_ResetPort(ChgGun_PortRt *rt)
 }
 
 /**
- * @brief   Execute ChgGun_Init operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
+ * @brief Initialise the charge-gun detector for both ports with default calibration and cleared state.
  */
 void ChgGun_Init(void)
 {
@@ -553,12 +535,11 @@ void ChgGun_Init(void)
 }
 
 /**
- * @brief   Execute ChgGun_StepPort operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   p                Validated input/state parameter.
- * @param   pin              Validated input/state parameter.
- * @param   po               Validated input/state parameter.
+ * @brief 10 ms detection for one port: tracks frames and ages, identifies the gun from CHARX, EVCC SIF
+ *        and CC2, debounces the candidate, reports configuration conflicts and fills the port output.
+ * @param p  Port index.
+ * @param pin  Port inputs.
+ * @param po  Port output.
  */
 static void ChgGun_StepPort(ChgGun_U8 p, const ChgGun_PortIn *pin, ChgGun_PortOut *po)
 {
@@ -821,11 +802,10 @@ static void ChgGun_StepPort(ChgGun_U8 p, const ChgGun_PortIn *pin, ChgGun_PortOu
 }
 
 /**
- * @brief   Execute ChgGun_Step10ms operation within Dual-Port Multi-Standard Charging Gun Detector (GB/T, CCS1/2, MCS, Chademo).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms charge-gun detection for both ports and combined outputs (connected, standard,
+ *        conflict, drive inhibit).
+ * @param in  Inputs for both ports (must be non-NULL).
+ * @param out  Outputs (must be non-NULL).
  */
 void ChgGun_Step10ms(const ChgGun_In *in, ChgGun_Out *out)
 {
@@ -895,6 +875,11 @@ void ChgGun_Step10ms(const ChgGun_In *in, ChgGun_Out *out)
   }
 }
 
+/**
+ * @brief Return a readable name string for a gun type (for diagnostics).
+ * @param type  Gun type.
+ * @return Constant string.
+ */
 const char *ChgGun_TypeName(ChgGun_U8 type)
 {
   const char *n;

@@ -16,14 +16,14 @@
 #include "vcu_can_if.h"
 #include "vcu_charge_gun_detect.h"
 
-#define VCU_GBT_TX_BHM          (0x182756F4UL)
-#define VCU_GBT_TX_BRO          (0x100956F4UL)
-#define VCU_GBT_TX_BCL          (0x181056F4UL)
-#define VCU_GBT_TX_BST          (0x101956F4UL)
-#define VCU_GBT_TX_BEM          (0x081E56F4UL)
+#define VCU_GBT_TX_BHM          (0x182756F4UL) /* GB/T 27930 BHM vehicle handshake, vehicle -> charger */
+#define VCU_GBT_TX_BRO          (0x100956F4UL) /* GB/T 27930 BRO vehicle ready, vehicle -> charger */
+#define VCU_GBT_TX_BCL          (0x181056F4UL) /* GB/T 27930 BCL battery charging demand, vehicle -> charger */
+#define VCU_GBT_TX_BST          (0x101956F4UL) /* GB/T 27930 BST vehicle stop, vehicle -> charger */
+#define VCU_GBT_TX_BEM          (0x081E56F4UL) /* GB/T 27930 BEM vehicle error, vehicle -> charger */
 #define VCU_GBT_TX_BCS          (0x1C1156F4UL) /* GB/T 27930-2015 PGN 0x001100, 9-byte BAM */
 #define VCU_GBT_TX_BSM          (0x181356F4UL) /* GB/T 27930-2015 PGN 0x001300, 7-byte single frame */
-#define VCU_GBT_TX_BSD          (0x181C56F4UL)
+#define VCU_GBT_TX_BSD          (0x181C56F4UL) /* GB/T 27930 BSD vehicle statistics, vehicle -> charger */
 #define VCU_GBT_TX_TP_CM        (0x1CEC56F4UL) /* J1939 BAM TP.CM from BMS (SA=0xF4 -> DA=0x56) */
 #define VCU_GBT_TX_TP_DT        (0x1CEB56F4UL) /* J1939 BAM TP.DT from BMS (SA=0xF4 -> DA=0x56) */
 
@@ -32,15 +32,15 @@
 #define VCU_GBT_RX_CRM          (0x1801F456UL) /* PGN 0x000100: Charger Recognition (P0-5 fix) */
 #define VCU_GBT_RX_CTS          (0x1807F456UL) /* PGN 0x000700: Charger Time Sync */
 #define VCU_GBT_RX_CML          (0x1808F456UL) /* PGN 0x000800: Charger Max Output (P0-5 fix) */
-#define VCU_GBT_RX_CRO          (0x100AF456UL)
-#define VCU_GBT_RX_CCS          (0x1812F456UL)
-#define VCU_GBT_RX_CST          (0x101AF456UL)
-#define VCU_GBT_RX_CSD          (0x181DF456UL)
-#define VCU_GBT_RX_CEM          (0x081FF456UL)
+#define VCU_GBT_RX_CRO          (0x100AF456UL) /* GB/T 27930 CRO charger ready, charger -> vehicle */
+#define VCU_GBT_RX_CCS          (0x1812F456UL) /* GB/T 27930 CCS charger charging status, charger -> vehicle */
+#define VCU_GBT_RX_CST          (0x101AF456UL) /* GB/T 27930 CST charger stop, charger -> vehicle */
+#define VCU_GBT_RX_CSD          (0x181DF456UL) /* GB/T 27930 CSD charger statistics, charger -> vehicle */
+#define VCU_GBT_RX_CEM          (0x081FF456UL) /* GB/T 27930 CEM charger error, charger -> vehicle */
 
-#define VCU_GBT_BRM_LEN         (49U)
-#define VCU_GBT_BCP_LEN         (13U)
-#define VCU_GBT_BCS_LEN         (9U)
+#define VCU_GBT_BRM_LEN         (49U) /* GB/T 27930 BRM payload length, bytes */
+#define VCU_GBT_BCP_LEN         (13U) /* GB/T 27930 BCP payload length, bytes */
+#define VCU_GBT_BCS_LEN         (9U) /* GB/T 27930 BCS payload length, bytes */
 
 typedef enum {
     VCU_DC_ST_IDLE = 0U,
@@ -114,18 +114,51 @@ typedef struct {
     vcu_dc_charge_port_t port[CHG_GUN_NUM_PORTS];
 } vcu_dc_charge_sys_t;
 
+/**
+ * @brief Initialise the GB/T 27930 DC-charge system: both ports idle, receive flags cleared, default
+ *        vehicle parameters.
+ * @param sys  DC-charge system (NULL ignored).
+ */
 void vcu_dc_charge_init(vcu_dc_charge_sys_t *sys);
+/**
+ * @brief Set the vehicle parameters announced in BRM/BCP (battery type from the factory table, rated
+ *        capacity, rated voltage, limits, VIN).
+ * @param sys  DC-charge system.
+ * @param veh  Vehicle parameters.
+ */
 void vcu_dc_charge_set_vehicle_params(vcu_dc_charge_sys_t *sys, const vcu_dc_vehicle_param_t *veh);
 
-/* Feed one charger RX frame (already on correct CTRL) */
+/**
+ * @brief Handle a charger frame received on one port: CHM, CRM, CTS, CML, CRO, CCS, CST, CSD, CEM;
+ *        stores values and sets freshness flags for the state machine.
+ * @param sys  DC-charge system.
+ * @param port  Port index.
+ * @param f  Received frame.
+ */
 void vcu_dc_charge_on_rx(vcu_dc_charge_sys_t *sys, uint8_t port, const vcu_can_frame_t *f);
 
-/* 10 ms step: state transitions + TX enables */
+/**
+ * @brief 10 ms GB/T 27930 state machine per port: handshake, parameter configuration, charging
+ *        (BCL/BCS), stop and statistics, with timeouts; uses charge-gun detection results.
+ * @param sys  DC-charge system.
+ * @param gun  Charge-gun detection output.
+ */
 void vcu_dc_charge_step_10ms(vcu_dc_charge_sys_t *sys, const ChgGun_Out *gun);
 
-/* Emit enabled TX frames for one port onto ctrl B or C */
+/**
+ * @brief Transmit the messages enabled for one port in this cycle (BHM, BRM, BCP, BRO, BCL, BCS, BSM,
+ *        BST, BSD, BEM).
+ * @param sys  DC-charge system.
+ * @param port  Port index.
+ * @param ctrl  CAN controller of the port.
+ */
 void vcu_dc_charge_tx(vcu_dc_charge_sys_t *sys, uint8_t port, vcu_can_ctrl_t ctrl);
 
+/**
+ * @brief Tell whether any charge port requires the drive-away inhibit (gun connected or charging).
+ * @param sys  DC-charge system.
+ * @return true if drive must be inhibited.
+ */
 bool vcu_dc_charge_any_drive_inhibit(const vcu_dc_charge_sys_t *sys);
 
 #endif /* VCU_DC_CHARGE_H */

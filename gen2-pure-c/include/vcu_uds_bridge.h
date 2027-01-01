@@ -74,7 +74,7 @@
 
 /** Minimum and maximum configurable lease timeout via 0x31 01 option bytes [s]. */
 #define VCU_BRIDGE_MIN_LEASE_S           (5U)
-#define VCU_BRIDGE_MAX_LEASE_S           (60U)
+#define VCU_BRIDGE_MAX_LEASE_S           (60U) /* Maximum diagnostic bridge lease, s */
 
 /** ISO 15765-2 N_Bs timeout waiting for Flow Control [ms]. */
 #define VCU_BRIDGE_N_BS_TIMEOUT_MS       (1000U)
@@ -161,27 +161,40 @@ typedef struct {
 /** Optional platform watchdog service callback invoked every 1 ms while active. */
 typedef void (*vcu_bridge_wdg_cb_t)(void);
 
-/** Initialize / reset bridge state, FIFOs, and statistics to safe IDLE. */
+/**
+ * @brief Initialise the diagnostic bridge: idle, FIFOs and ISO-TP contexts cleared, statistics cleared,
+ *        safety snapshot default.
+ */
 void vcu_uds_bridge_init(void);
 
-/** Register optional platform watchdog service callback (called on every 1 ms tick). */
+/**
+ * @brief Register a watchdog callback serviced during long bridge transfers.
+ * @param cb  Callback or NULL.
+ */
 void vcu_uds_bridge_set_wdg_callback(vcu_bridge_wdg_cb_t cb);
 
-/** Update live vehicle safety snapshot (called from 10 ms control loop or tests). */
+/**
+ * @brief Update the vehicle safety snapshot (speed, gear, EPB, drive state) used by the bridge
+ *        interlocks.
+ * @param safety  Safety snapshot.
+ */
 void vcu_uds_bridge_update_safety(const vcu_bridge_safety_t *safety);
 
-/** Returns true iff the given TC297B CAN channel has hardware/BSW CAN-FD TX/RX enabled. */
+/**
+ * @brief Tell whether a controller supports CAN-FD.
+ * @param ctrl  Controller.
+ * @return true if CAN-FD capable.
+ */
 bool vcu_uds_bridge_channel_supports_canfd(vcu_can_ctrl_t ctrl);
 
 /**
- * Enable named-preset bridge mode (0x31 01 F0 B0).
- *
- * @param target_code   Target index (0x01..0x1B) or unique verified ECU SA.
- * @param session_ext   True if UDS Extended Session (0x10 03) is active.
- * @param sec_unlocked  True if UDS Security Access Level >= 1 is unlocked.
- * @param lease_s       Optional lease timeout in seconds (0 = default 5 s).
- * @param out_nrc       Output ISO 14229 NRC on failure (0x00 on success).
- * @return true if bridge entered VCU_BRIDGE_ST_ACTIVE, false otherwise.
+ * @brief Enable the named-preset diagnostic bridge (0x31 01 F0 B0) after checking extended session,
+ *        security unlock, safety interlocks and target validity.
+ * @param target_code  Preset target.
+ * @param session_ext  Extended session active.
+ * @param sec_unlocked  Security unlocked.
+ * @param lease_s  Lease in s.
+ * @return true if enabled.
  */
 bool vcu_uds_bridge_enable(uint8_t target_code,
                            bool session_ext,
@@ -190,55 +203,65 @@ bool vcu_uds_bridge_enable(uint8_t target_code,
                            uint8_t *out_nrc);
 
 /**
- * Enable protected generic physical-channel bridge mode (0x31 01 F0 B1).
- *
- * Enforces the exact same safety gates as named-preset mode, plus hard rejects
- * ch 0 (CAN_CTRL_A), VCU own UDS IDs, req_id == resp_id, invalid Std/Ext ID
- * ranges, and CAN-FD on Classic-only channels (ch 2..5) with NRC 0x31.
+ * @brief Enable the generic physical-channel bridge (0x31 01 F0 B1) with the same safety gates, and
+ *        reject CAN_CTRL_A, VCU own UDS IDs and equal request/response IDs.
+ * @return true if enabled.
  */
 bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
                                    bool session_ext,
                                    bool sec_unlocked,
                                    uint8_t *out_nrc);
 
-/** Cleanly disable bridge mode (0x31 02 F0 B0/B1 or internal abort). */
+/**
+ * @brief Disable the bridge, clear queues and record the abort reason.
+ * @param reason  Abort reason.
+ */
 void vcu_uds_bridge_disable(vcu_uds_bridge_abort_t reason);
 
-/** Notify bridge of TesterPresent (0x3E) on VCU's own UDS ID to refresh lease. */
+/**
+ * @brief Refresh the bridge lease on TesterPresent.
+ */
 void vcu_uds_bridge_on_tester_present(void);
 
 /**
- * Inspect an incoming CAN/CAN-FD frame from any controller.
- *
- * Never consumes VCU's own UDS IDs (0x18DA27F1 / 0x18DAF127 / 0x18DBFFF1).
- * When active and the frame matches the active target's request on CAN_CTRL_A
- * or response on target_ctrl, enqueues it into the ISO-TP-aware forwarding FIFO
- * (supporting both Classic <=8 B and CAN-FD <=64 B frames) and returns true.
+ * @brief Inspect a received frame and, when the bridge is active, queue matching tester requests or
+ *        target responses for forwarding; never consumes the VCU's own UDS IDs.
+ * @param ctrl  Source controller.
+ * @param frame  Frame.
+ * @return true if the frame was consumed by the bridge.
  */
 bool vcu_uds_bridge_on_can_rx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame);
 
 /**
- * 1 ms non-blocking scheduler step:
- *   - Re-checks safety interlocks and lease inactivity timeout
- *   - Services watchdog callback
- *   - Paces queued ISO-TP frames respecting BS, STmin, FS=1 WAIT, and BSW backpressure
+ * @brief 1 ms bridge step: service watchdog, re-check safety interlocks, apply lease timeout, and
+ *        pace queued ISO-TP frames in both directions.
  */
 void vcu_uds_bridge_step_1ms(void);
 
-/** Returns true iff bridge mode is currently active (used by vcu_main to clamp torque = 0). */
+/**
+ * @brief Return whether the bridge is active (main uses this to clamp torque to 0).
+ * @return true if active.
+ */
 bool vcu_uds_bridge_is_active(void);
 
-/** Copy current bridge statistics and state into *out. */
+/**
+ * @brief Copy bridge statistics and state.
+ * @param out  Output.
+ */
 void vcu_uds_bridge_get_stats(vcu_bridge_stats_t *out);
 
-/** Look up a named preset ECU descriptor by 1-based index (1..27) or SA; NULL if absent. */
+/**
+ * @brief Look up a preset target ECU by 1-based index or source address.
+ * @param target_code  Index or SA.
+ * @return Descriptor or NULL.
+ */
 const vcu_bridge_ecu_desc_t *vcu_uds_bridge_lookup_ecu(uint8_t target_code);
 
 /**
- * Format compact status payload for 0x31 03 F0 B0/B1 (3 bytes):
- *   out[0] = state (0=idle, 1=active)
- *   out[1] = active target_index (0 if idle, 0xFF if generic mode)
- *   out[2] = last_abort reason code
+ * @brief Format the 3-byte bridge status for 0x31 03 F0 B0/B1: state, target index, last abort reason.
+ * @param out  Output buffer.
+ * @param max_len  Buffer size.
+ * @return Bytes written (3), or 0 if too small.
  */
 uint8_t vcu_uds_bridge_format_status(uint8_t *out, uint8_t max_len);
 

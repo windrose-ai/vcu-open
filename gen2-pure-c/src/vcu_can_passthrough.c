@@ -29,7 +29,7 @@ typedef enum {
     PT_GRP_EVCC_SIF
 } pt_group_t;
 
-#define PT_TCU_TRACKED_SLOTS (7U)
+#define PT_TCU_TRACKED_SLOTS (7U) /* Number of TCU CAN IDs tracked by passthrough */
 
 static const uint32_t k_tcu_ids[PT_TCU_TRACKED_SLOTS] = {
     0x18012703UL, /* TCU1->MCU1 req (10ms) */
@@ -94,11 +94,10 @@ static volatile uint32_t  g_pt_head;
 static volatile uint32_t  g_pt_tail;
 
 /**
- * @brief   Execute fifo_push operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   src              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Append a frame to the passthrough store-and-forward FIFO; drops and counts when full.
+ * @param f  Frame to queue.
+ * @param dst  Destination controller.
+ * @return true if queued.
  */
 static bool fifo_push(const vcu_can_frame_t *src)
 {
@@ -125,11 +124,8 @@ static bool fifo_push(const vcu_can_frame_t *src)
 }
 
 /**
- * @brief   Execute fifo_pop operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Remove the oldest frame from the passthrough FIFO.
+ * @return true if a frame was removed.
  */
 static bool fifo_pop(vcu_can_frame_t *out)
 {
@@ -143,11 +139,9 @@ static bool fifo_pop(vcu_can_frame_t *out)
 }
 
 /**
- * @brief   Execute is_thermal_id operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a CAN ID belongs to the thermal-management ECU group forwarded from CAN_CTRL_E.
+ * @param id  CAN ID.
+ * @return true if thermal group.
  */
 static bool is_thermal_id(uint32_t id)
 {
@@ -167,11 +161,9 @@ static bool is_thermal_id(uint32_t id)
 }
 
 /**
- * @brief   Execute is_dcdc_h_id operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a CAN ID belongs to the high-voltage DC/DC (DCDC_H) group.
+ * @param id  CAN ID.
+ * @return true if DCDC_H group.
  */
 static bool is_dcdc_h_id(uint32_t id)
 {
@@ -179,11 +171,9 @@ static bool is_dcdc_h_id(uint32_t id)
 }
 
 /**
- * @brief   Execute find_tcu_slot operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Find the tracking slot of a TCU key frame ID.
+ * @param id  CAN ID.
+ * @return Slot index, or -1 if not tracked.
  */
 static int32_t find_tcu_slot(uint32_t id)
 {
@@ -197,11 +187,9 @@ static int32_t find_tcu_slot(uint32_t id)
 }
 
 /**
- * @brief   Execute is_tcu_key_id operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a CAN ID is a tracked TCU key frame.
+ * @param id  CAN ID.
+ * @return true if TCU key frame.
  */
 static bool is_tcu_key_id(uint32_t id)
 {
@@ -209,11 +197,9 @@ static bool is_tcu_key_id(uint32_t id)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in is_charger_rx_id.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a CAN ID is a charger frame received on a charge-port controller.
+ * @param id  CAN ID.
+ * @return true if charger frame.
  */
 static bool is_charger_rx_id(uint32_t id)
 {
@@ -236,11 +222,10 @@ static bool is_charger_rx_id(uint32_t id)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in is_bms_self_tx_id.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a CAN ID is a GB/T 27930 frame transmitted by the vehicle (BMS side) that is
+ *        mirrored while charging.
+ * @param id  CAN ID.
+ * @return true if BMS self-transmitted charging frame.
  */
 static bool is_bms_self_tx_id(uint32_t id)
 {
@@ -261,12 +246,10 @@ static bool is_bms_self_tx_id(uint32_t id)
 }
 
 /**
- * @brief   Execute tcu_allow_now operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   slot             Validated input/state parameter.
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Rate-limit forwarding of a TCU key frame according to its slot timing.
+ * @param slot  Tracking slot.
+ * @param id  CAN ID.
+ * @return true if the frame may be forwarded now.
  */
 static bool tcu_allow_now(uint32_t slot, uint32_t id)
 {
@@ -306,11 +289,9 @@ static bool tcu_allow_now(uint32_t slot, uint32_t id)
 
 
 /**
- * @brief   Execute find_raw_slot operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   id               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Find or allocate the per-ID throttle slot of a downstream raw frame.
+ * @param id  CAN ID.
+ * @return Slot index, or -1 if no slot is available.
  */
 static int32_t find_raw_slot(uint32_t id)
 {
@@ -334,12 +315,10 @@ static bool raw_allow_now(uint32_t slot)
 }
 
 /**
- * @brief   Execute raw_src_matches operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   grp              Validated input/state parameter.
- * @param   src_ctrl         Target CAN bus controller index (Ch0..Ch6).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Check that a raw frame group was received on its expected source controller.
+ * @param grp  Raw frame group.
+ * @param src_ctrl  Source controller.
+ * @return true if the source matches.
  */
 static bool raw_src_matches(pt_group_t grp, vcu_can_ctrl_t src_ctrl)
 {
@@ -352,11 +331,9 @@ static bool raw_src_matches(pt_group_t grp, vcu_can_ctrl_t src_ctrl)
 }
 
 /**
- * @brief   Execute raw_group_flag operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   grp              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the configuration flag bit that enables a raw frame group.
+ * @param grp  Raw frame group.
+ * @return Configuration flag bit.
  */
 static uint8_t raw_group_flag(pt_group_t grp)
 {
@@ -369,9 +346,8 @@ static uint8_t raw_group_flag(pt_group_t grp)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_can_pt_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-DIAG-004]
+ * @brief Initialise the passthrough module: default configuration flags, empty FIFO, cleared throttle
+ *        slots and statistics.
  */
 void vcu_can_pt_init(void)
 {
@@ -390,10 +366,8 @@ void vcu_can_pt_init(void)
 }
 
 /**
- * @brief   Execute vcu_can_pt_set_cfg operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   cfg              Validated input/state parameter.
+ * @brief Apply a passthrough configuration; only bits in VCU_PT_CFG_VALID_MASK are accepted.
+ * @param cfg  Configuration (NULL ignored).
  */
 void vcu_can_pt_set_cfg(const vcu_can_pt_cfg_t *cfg)
 {
@@ -407,10 +381,8 @@ void vcu_can_pt_set_cfg(const vcu_can_pt_cfg_t *cfg)
 }
 
 /**
- * @brief   Execute vcu_can_pt_get_cfg operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Copy the current passthrough configuration.
+ * @param out  Output (NULL ignored).
  */
 void vcu_can_pt_get_cfg(vcu_can_pt_cfg_t *out)
 {
@@ -420,10 +392,9 @@ void vcu_can_pt_get_cfg(vcu_can_pt_cfg_t *out)
 }
 
 /**
- * @brief   Execute vcu_can_pt_set_charging_active operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   active           Validated input/state parameter.
+ * @brief Inform the passthrough whether charging is active; charging-only groups are forwarded only
+ *        while charging.
+ * @param active  true while charging.
  */
 void vcu_can_pt_set_charging_active(bool active)
 {
@@ -431,10 +402,8 @@ void vcu_can_pt_set_charging_active(bool active)
 }
 
 /**
- * @brief   Execute vcu_can_pt_is_charging_active operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return whether the passthrough currently considers charging active.
+ * @return true while charging.
  */
 bool vcu_can_pt_is_charging_active(void)
 {
@@ -442,11 +411,12 @@ bool vcu_can_pt_is_charging_active(void)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_pt_on_rx.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-004]
- * @param   src_ctrl         Target CAN bus controller index (Ch0..Ch6).
- * @param   frame            CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Handle a received frame for passthrough: forwards enabled thermal and DCDC_H groups from
+ *        CAN_CTRL_E, TCU key frames from CAN_CTRL_D or CAN_CTRL_E, downstream raw frames (MCU, PDU,
+ *        DC/DC, EVCC SIF) throttled to 100 ms per ID, and charger frames on CAN_CTRL_B/C while charging,
+ *        into the FIFO toward the diagnostic CAN. Frames from CAN_CTRL_A are not forwarded back.
+ * @param src_ctrl  Source controller.
+ * @param frame  Received frame.
  */
 void vcu_can_pt_on_rx(vcu_can_ctrl_t src_ctrl, const vcu_can_frame_t *frame)
 {
@@ -521,11 +491,10 @@ void vcu_can_pt_on_rx(vcu_can_ctrl_t src_ctrl, const vcu_can_frame_t *frame)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_pt_on_tx.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-004]
- * @param   src_ctrl         Target CAN bus controller index (Ch0..Ch6).
- * @param   frame            CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Observe a frame transmitted by the VCU; mirrors BMS GB/T 27930 self-transmitted frames on
+ *        CAN_CTRL_B / CAN_CTRL_C to the diagnostic CAN while charging.
+ * @param src_ctrl  Controller the frame was transmitted on.
+ * @param frame  Transmitted frame.
  */
 void vcu_can_pt_on_tx(vcu_can_ctrl_t src_ctrl, const vcu_can_frame_t *frame)
 {
@@ -545,9 +514,8 @@ void vcu_can_pt_on_tx(vcu_can_ctrl_t src_ctrl, const vcu_can_frame_t *frame)
 }
 
 /**
- * @brief   Execute vcu_can_pt_drain_1ms operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
+ * @brief 1 ms drain: transmit up to VCU_PT_DRAIN_MAX_PER_1MS queued frames from the FIFO onto the
+ *        diagnostic CAN (CAN_CTRL_A), respecting TX backpressure.
  */
 void vcu_can_pt_drain_1ms(void)
 {
@@ -567,10 +535,8 @@ void vcu_can_pt_drain_1ms(void)
 }
 
 /**
- * @brief   Execute vcu_can_pt_get_stats operation within Deterministic Cross-Bus Raw CAN Frame Passthrough Gateway.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Copy passthrough statistics (forwarded, dropped, overflow counters).
+ * @param out  Output (NULL ignored).
  */
 void vcu_can_pt_get_stats(vcu_can_pt_stats_t *out)
 {

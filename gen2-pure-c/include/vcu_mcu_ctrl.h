@@ -17,7 +17,7 @@
 #include "vcu_types.h"
 #include "vcu_config.h"
 
-#define VCU_MCU_COUNT (4U)
+#define VCU_MCU_COUNT (4U) /* Number of drive motors / MCUs on the vehicle */
 
 /* Brand identity comes from explicit per-motor config words / factory MCUType enum.
  * Invented CAN fingerprints (0x474C42.. / 0x455350..) are REMOVED — not in factory sources.
@@ -26,8 +26,8 @@
 
 /* Dashboard warning flag for single/dual motor take-over */
 #define VCU_WARN_LIMP_SINGLE_MOTOR_TAKEOVER (1UL << 0U)
-#define VCU_WARN_MECH_LOCKUP_STOP           (1UL << 1U)
-#define VCU_WARN_HV_SHUTDOWN_BOUNDARY       (1UL << 2U)
+#define VCU_WARN_MECH_LOCKUP_STOP           (1UL << 1U) /* Warning bit: mechanical lockup, stop */
+#define VCU_WARN_HV_SHUTDOWN_BOUNDARY       (1UL << 2U) /* Warning bit: HV shutdown boundary reached */
 #define VCU_WARN_MCU_OVERSPEED_CLEAR        (1UL << 4U) /* Gen1 Veh_TRQ_Clear on MCU overspeed */
 
 typedef enum {
@@ -113,15 +113,46 @@ typedef struct {
     bool             generic_profile_custom;
 } vcu_mcu_ctrl_ctx_t;
 
-/* Resolve brand from explicit config only; invalid -> UNKNOWN (never assume Grebo) */
+/**
+ * @brief Resolve the brand used for one motor; non-Grebo identification (Esprin legacy, Generic,
+ *        illegal) resolves to UNKNOWN and the motor is isolated.
+ * @param cfg_brand  Configured brand.
+ * @return Resolved brand.
+ */
 vcu_mcu_brand_t vcu_mcu_resolve_brand(vcu_mcu_brand_t cfg_brand);
 
-/* Extensible Generic MCU profile registration */
+/**
+ * @brief Set the profile returned for the Generic brand.
+ * @param ctx  MCU controller context.
+ * @param prof  Profile.
+ */
 void vcu_mcu_ctrl_set_generic_profile(vcu_mcu_ctrl_ctx_t *ctx, const vcu_mcu_profile_t *prof);
 
-/* Full Phase-2 stateful multi-brand & fault take-over API */
+/**
+ * @brief Initialise the MCU controller context: topology per motor (MCU1/MCU4 2-speed, MCU2/MCU3 fixed),
+ *        configured brands, timers and isolation state.
+ * @param ctx  Context.
+ * @param per_motor_cfg  Brand per motor (NULL = default).
+ */
 void vcu_mcu_ctrl_ctx_init(vcu_mcu_ctrl_ctx_t *ctx, const vcu_mcu_brand_t per_motor_cfg[VCU_MCU_COUNT]);
+/**
+ * @brief Update the configured brand of each motor.
+ * @param ctx  Context.
+ * @param per_motor_cfg  Brand per motor.
+ */
 void vcu_mcu_ctrl_set_cfg_brand(vcu_mcu_ctrl_ctx_t *ctx, const vcu_mcu_brand_t per_motor_cfg[VCU_MCU_COUNT]);
+/**
+ * @brief 10 ms MCU allocation: immediate HV shutdown on HVIL open/HV short/contactor trip; per-motor
+ *        brand resolution, thermal derate, heartbeat timeout isolation (> 50 ms), mechanical lockup
+ *        detection, gear ratio conversion, shaft torque and speed clamps, and per-motor commands.
+ * @param ctx  Context.
+ * @param total_wheel_trq_nm  Total requested wheel torque in Nm.
+ * @param gear  Logical gear.
+ * @param sys_in  System inputs.
+ * @param fb  Motor feedback array.
+ * @param cmd  Motor command output array.
+ * @param sys_out  System outputs.
+ */
 void vcu_mcu_ctrl_step_10ms(vcu_mcu_ctrl_ctx_t *ctx,
                             float total_wheel_trq_nm,
                             vcu_gear_t gear,
@@ -130,8 +161,18 @@ void vcu_mcu_ctrl_step_10ms(vcu_mcu_ctrl_ctx_t *ctx,
                             vcu_mcu_cmd_t cmd[VCU_MCU_COUNT],
                             vcu_mcu_sys_out_t *sys_out);
 
-/* Phase-1 compatible convenience wrappers */
+/**
+ * @brief Initialise the default MCU controller context with one variant for all motors.
+ * @param variant  MCU variant.
+ */
 void vcu_mcu_ctrl_init(vcu_mcu_variant_t variant);
+/**
+ * @brief Distribute torque using the default MCU controller context (wrapper of vcu_mcu_ctrl_step_10ms).
+ * @param total_wheel_trq_nm  Total wheel torque in Nm.
+ * @param gear  Logical gear.
+ * @param fb  Motor feedback.
+ * @param cmd  Motor commands.
+ */
 void vcu_mcu_ctrl_distribute_10ms(float total_wheel_trq_nm, vcu_gear_t gear,
                                   const vcu_mcu_fb_t fb[VCU_MCU_COUNT],
                                   vcu_mcu_cmd_t cmd[VCU_MCU_COUNT]);

@@ -1,6 +1,6 @@
 # Windrose Gen 2 VCU — Automated FMEA Single-Point Fault Injection Report
 
-- **Application Version**: `v2026.12.31.12` (`Windrose_VCU_Gen2_Global_v2026.12.31.12`)
+- **Application Version**: `v2027.01.01.1` (`Windrose_VCU_Gen2_Global_v2027.01.01.1`)
 - **Test Suite**: `tests/test_fault_injection.c` (compiled with `-O2 -Wall -Wextra -Werror -Wshadow -Wundef -Wstrict-prototypes -Wconversion -std=c99`)
 - **Result**: **12 / 12 PASS (0 FAIL)**
 

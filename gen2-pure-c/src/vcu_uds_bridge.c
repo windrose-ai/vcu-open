@@ -172,6 +172,10 @@ static vcu_bridge_wdg_cb_t   g_wdg_cb;
 
 /* ==================== FIFO Helpers ==================== */
 
+/**
+ * @brief Clear a bridge FIFO (head, tail, count).
+ * @param q  FIFO.
+ */
 static void fifo_reset(bridge_fifo_t *q)
 {
     q->head  = 0U;
@@ -180,12 +184,10 @@ static void fifo_reset(bridge_fifo_t *q)
 }
 
 /**
- * @brief   Execute fifo_push operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   q                Validated input/state parameter.
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Append a frame to a bridge FIFO.
+ * @param q  FIFO.
+ * @param f  Frame.
+ * @return true if stored, false if full.
  */
 static bool fifo_push(bridge_fifo_t *q, const vcu_can_frame_t *f)
 {
@@ -199,11 +201,9 @@ static bool fifo_push(bridge_fifo_t *q, const vcu_can_frame_t *f)
 }
 
 /**
- * @brief   Execute fifo_peek operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   q                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the oldest frame in a bridge FIFO without removing it.
+ * @param q  FIFO.
+ * @return Pointer to the frame, or NULL if empty.
  */
 static const vcu_can_frame_t *fifo_peek(const bridge_fifo_t *q)
 {
@@ -214,10 +214,8 @@ static const vcu_can_frame_t *fifo_peek(const bridge_fifo_t *q)
 }
 
 /**
- * @brief   Execute fifo_pop operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   q                Validated input/state parameter.
+ * @brief Remove the oldest frame from a bridge FIFO.
+ * @param q  FIFO.
  */
 static void fifo_pop(bridge_fifo_t *q)
 {
@@ -243,6 +241,10 @@ static void fifo_drop_pending_cfs(bridge_fifo_t *q)
 
 /* ==================== ISO 15765-2 Helpers ==================== */
 
+/**
+ * @brief Reset one ISO-TP direction context to idle.
+ * @param tp  Direction context.
+ */
 static void tp_dir_reset(tp_dir_ctx_t *tp)
 {
     (void)memset(tp, 0, sizeof(*tp));
@@ -492,6 +494,10 @@ static void drain_direction_1ms(bridge_fifo_t *q,
 
 /* ==================== Public API ==================== */
 
+/**
+ * @brief Initialise the diagnostic bridge: idle, FIFOs and ISO-TP contexts cleared, statistics cleared,
+ *        safety snapshot default.
+ */
 void vcu_uds_bridge_init(void)
 {
     (void)memset(&g_stats, 0, sizeof(g_stats));
@@ -511,10 +517,8 @@ void vcu_uds_bridge_init(void)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_set_wdg_callback operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   cb               Validated input/state parameter.
+ * @brief Register a watchdog callback serviced during long bridge transfers.
+ * @param cb  Callback or NULL.
  */
 void vcu_uds_bridge_set_wdg_callback(vcu_bridge_wdg_cb_t cb)
 {
@@ -522,10 +526,9 @@ void vcu_uds_bridge_set_wdg_callback(vcu_bridge_wdg_cb_t cb)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_update_safety operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   safety           Validated input/state parameter.
+ * @brief Update the vehicle safety snapshot (speed, gear, EPB, drive state) used by the bridge
+ *        interlocks.
+ * @param safety  Safety snapshot.
  */
 void vcu_uds_bridge_update_safety(const vcu_bridge_safety_t *safety)
 {
@@ -542,11 +545,9 @@ void vcu_uds_bridge_update_safety(const vcu_bridge_safety_t *safety)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_channel_supports_canfd operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a controller supports CAN-FD.
+ * @param ctrl  Controller.
+ * @return true if CAN-FD capable.
  */
 bool vcu_uds_bridge_channel_supports_canfd(vcu_can_ctrl_t ctrl)
 {
@@ -557,11 +558,9 @@ bool vcu_uds_bridge_channel_supports_canfd(vcu_can_ctrl_t ctrl)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_lookup_ecu operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   target_code      Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Look up a preset target ECU by 1-based index or source address.
+ * @param target_code  Index or SA.
+ * @return Descriptor or NULL.
  */
 const vcu_bridge_ecu_desc_t *vcu_uds_bridge_lookup_ecu(uint8_t target_code)
 {
@@ -587,10 +586,13 @@ const vcu_bridge_ecu_desc_t *vcu_uds_bridge_lookup_ecu(uint8_t target_code)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_enable operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Enable the named-preset diagnostic bridge (0x31 01 F0 B0) after checking extended session,
+ *        security unlock, safety interlocks and target validity.
+ * @param target_code  Preset target.
+ * @param session_ext  Extended session active.
+ * @param sec_unlocked  Security unlocked.
+ * @param lease_s  Lease in s.
+ * @return true if enabled.
  */
 bool vcu_uds_bridge_enable(uint8_t target_code,
                            bool session_ext,
@@ -647,10 +649,9 @@ bool vcu_uds_bridge_enable(uint8_t target_code,
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_enable_generic operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Enable the generic physical-channel bridge (0x31 01 F0 B1) with the same safety gates, and
+ *        reject CAN_CTRL_A, VCU own UDS IDs and equal request/response IDs.
+ * @return true if enabled.
  */
 bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
                                    bool session_ext,
@@ -749,10 +750,8 @@ bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_disable operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   reason           Validated input/state parameter.
+ * @brief Disable the bridge, clear queues and record the abort reason.
+ * @param reason  Abort reason.
  */
 void vcu_uds_bridge_disable(vcu_uds_bridge_abort_t reason)
 {
@@ -773,9 +772,7 @@ void vcu_uds_bridge_disable(vcu_uds_bridge_abort_t reason)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in vcu_uds_bridge_on_tester_present.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-DIAG-004]
+ * @brief Refresh the bridge lease on TesterPresent.
  */
 void vcu_uds_bridge_on_tester_present(void)
 {
@@ -785,12 +782,11 @@ void vcu_uds_bridge_on_tester_present(void)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_uds_bridge_on_can_rx.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-004]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   frame            CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Inspect a received frame and, when the bridge is active, queue matching tester requests or
+ *        target responses for forwarding; never consumes the VCU's own UDS IDs.
+ * @param ctrl  Source controller.
+ * @param frame  Frame.
+ * @return true if the frame was consumed by the bridge.
  */
 bool vcu_uds_bridge_on_can_rx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 {
@@ -868,9 +864,8 @@ bool vcu_uds_bridge_on_can_rx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (1 ms ISO-TP state machine) in vcu_uds_bridge_step_1ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-DIAG-004]
+ * @brief 1 ms bridge step: service watchdog, re-check safety interlocks, apply lease timeout, and
+ *        pace queued ISO-TP frames in both directions.
  */
 void vcu_uds_bridge_step_1ms(void)
 {
@@ -910,10 +905,8 @@ void vcu_uds_bridge_step_1ms(void)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_is_active operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return whether the bridge is active (main uses this to clamp torque to 0).
+ * @return true if active.
  */
 bool vcu_uds_bridge_is_active(void)
 {
@@ -921,10 +914,8 @@ bool vcu_uds_bridge_is_active(void)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_get_stats operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Copy bridge statistics and state.
+ * @param out  Output.
  */
 void vcu_uds_bridge_get_stats(vcu_bridge_stats_t *out)
 {
@@ -934,12 +925,10 @@ void vcu_uds_bridge_get_stats(vcu_bridge_stats_t *out)
 }
 
 /**
- * @brief   Execute vcu_uds_bridge_format_status operation within ISO-TP CAN-FD UDS Diagnostic Bridge for Sub-ECU Flashing & Calibration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @param   max_len          Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Format the 3-byte bridge status for 0x31 03 F0 B0/B1: state, target index, last abort reason.
+ * @param out  Output buffer.
+ * @param max_len  Buffer size.
+ * @return Bytes written (3), or 0 if too small.
  */
 uint8_t vcu_uds_bridge_format_status(uint8_t *out, uint8_t max_len)
 {

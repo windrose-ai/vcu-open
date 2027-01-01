@@ -54,7 +54,21 @@ typedef struct {
     bool           contactor_weld_latched;
 } vcu_hv_ctx_t;
 
+/**
+ * @brief Initialise the HV context: state OFF, timers cleared, precharge-timeout and weld latches cleared.
+ * @param ctx  HV context (NULL ignored).
+ */
 void vcu_hv_init(vcu_hv_ctx_t *ctx);
+/**
+ * @brief 10 ms HV state machine: OFF, LV_WAKE, PRECHARGE, READY, LIMP, EMERG_OFF. HVIL open, isolation
+ *        level 3, emergency request or L5 fault force EMERG_OFF; contactor feedback closed while
+ *        commanded open for VCU_HV_WELD_DETECT_MS latches a weld fault; precharge timeout
+ *        VCU_HV_PRECHARGE_TIMEOUT_MS latches and goes to EMERG_OFF. Outputs contactor commands.
+ * @param ctx  HV context.
+ * @param in  HV inputs.
+ * @param dt_ms  Step in ms.
+ * @param out  Contactor commands and state.
+ */
 void vcu_hv_step(vcu_hv_ctx_t *ctx, const vcu_hv_in_t *in,
                  uint16_t dt_ms, vcu_hv_out_t *out);
 

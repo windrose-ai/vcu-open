@@ -61,12 +61,22 @@ typedef struct {
     float    dt_s;                         /**< Step time (s), normally 0.01 */
 } vcu_slip_prot_in_t;
 
+/**
+ * @brief Clear the per-motor slip protection context.
+ * @param ctx  Context (NULL ignored).
+ */
 void vcu_slip_prot_init(vcu_slip_prot_ctx_t *ctx);
 
 /**
- * @brief Apply reduce-only slip protection to the final per-motor commands.
- * @param cmd  Per-motor commands (wheel_trq_share_nm and torque_cmd_nm are reduced in place).
- * @return bitmask of motors whose slip flag is active after this step.
+ * @brief 10 ms reduce-only per-motor drive slip protection: wheel speed from motor rpm and ratio;
+ *        reference = fresh EBS front axle speed, else slowest of at least two online motors. Slip if
+ *        reference < 25 km/h and excess >= 5 km/h, or relative criterion (excess >= 1.5 km/h and wheel
+ *        >= 1.8 x reference). Slipping motor drive command set to 0 for at least 1.2 s, then recovers
+ *        at 100 Nm/s shaft. Regen is not changed. Not newly detected during a 2-speed shift.
+ * @param ctx  Context.
+ * @param in  Motor speeds, gears, EBS speed, gear, mask.
+ * @param cmd  Per-motor commands, modified in place.
+ * @return Bitmask of motors with active slip flag.
  */
 uint8_t vcu_slip_prot_step(vcu_slip_prot_ctx_t *ctx,
                            const vcu_slip_prot_in_t *in,

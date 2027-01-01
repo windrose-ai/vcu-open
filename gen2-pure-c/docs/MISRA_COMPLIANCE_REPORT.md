@@ -1,9 +1,9 @@
 # Windrose Gen 2 VCU — Static Analysis & MISRA C:2012 Compliance Report
 
-- **Application Version**: `v2026.12.31.12` (`Windrose_VCU_Gen2_Global_v2026.12.31.12`)
+- **Application Version**: `v2027.01.01.1` (`Windrose_VCU_Gen2_Global_v2027.01.01.1`)
 - **Date**: 2026-12-31 (Asia/Shanghai)
 - **Scope**: All 25 pure-C application modules (`src/*.c`) and public headers (`include/*.h`)
-- **Comment Density**: **27.95%** (5,325 comment lines / 19,050 total lines across `src/*.c` and `include/*.h`)
+- **Comment Density**: **32.12%** (6,368 comment lines / 19,827 total lines across `src/*.c` and `include/*.h`)
 
 ## 1. Toolchain & Gate Results
 | Gate | Tool & Flags | Result |

@@ -130,10 +130,12 @@ typedef struct {
 void vcu_l2_mon_init(vcu_l2_mon_ctx_t *ctx);
 
 /**
- * @brief Execute one 10 ms cycle of independent EGAS Level 2 torque supervision.
- * @param ctx  Pointer to L2 monitor persistent context.
- * @param in   Pointer to L2 monitor inputs for this cycle.
- * @param out  Pointer to L2 monitor outputs for this cycle.
+ * @brief 10 ms independent EGAS Level 2 torque monitor: NaN/Inf guard, independent pedal plausibility,
+ *        brake override, speed/gear/HV envelopes and torque limits; on violation cuts drive and regen
+ *        torque to 0 within the same 10 ms cycle.
+ * @param ctx  L2 context.
+ * @param in  L2 inputs (Level 1 outputs and vehicle state).
+ * @param out  Supervised torque outputs and violation flags.
  */
 void vcu_l2_mon_step_10ms(vcu_l2_mon_ctx_t *ctx,
                           const vcu_l2_mon_in_t *in,

@@ -39,10 +39,37 @@ typedef struct {
     vcu_task_fn_t callbacks[VCU_TASK_COUNT];
 } vcu_sched_t;
 
+/**
+ * @brief Initialise the scheduler: disabled, tick 0, all task counters cleared and callbacks NULL.
+ * @param sched  Scheduler (NULL ignored).
+ */
 void vcu_sched_init(vcu_sched_t *sched);
+/**
+ * @brief Enable or disable task execution (the tick still advances on H1MS).
+ * @param sched  Scheduler (NULL ignored).
+ * @param enable  true to enable.
+ */
 void vcu_sched_set_enable(vcu_sched_t *sched, bool enable);
+/**
+ * @brief Register the callback of one task.
+ * @param sched  Scheduler.
+ * @param id  Task ID.
+ * @param fn  Callback.
+ * @return true if registered, false if sched is NULL or id is out of range.
+ */
 bool vcu_sched_register(vcu_sched_t *sched, vcu_task_id_t id, vcu_task_fn_t fn);
+/**
+ * @brief Run one task: H1MS advances the millisecond tick; if enabled and not already running, marks
+ *        the task in progress, counts the run and calls its callback; a re-entrant call counts overrun.
+ * @param sched  Scheduler.
+ * @param id  Task ID.
+ */
 void vcu_sched_dispatch(vcu_sched_t *sched, vcu_task_id_t id);
+/**
+ * @brief Return the scheduler millisecond tick.
+ * @param sched  Scheduler.
+ * @return Tick in ms, or 0 if sched is NULL.
+ */
 uint32_t vcu_sched_get_ms(const vcu_sched_t *sched);
 
 #endif /* VCU_SCHED_H */

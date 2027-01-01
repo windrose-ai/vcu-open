@@ -81,26 +81,21 @@ typedef struct {
 } vcu_asw_runtime_t;
 
 /**
- * @brief   Initialize all Gen 2 VCU ASW modules, NVM defaults, and runtime state.
- * @details Must be called once at ECU cold boot before the first scheduler tick.
- *          Loads validated EEPROM configuration (rejecting blank 0xFF/0x00 images),
- *          binds per-motor supplier profiles, and sets all HV/torque outputs to 0.
- * @param   per_motor_cfg  Optional 4-element MCU brand override array; pass NULL
- *                         to use the EOL DID 0xF010 configuration.
+ * @brief Initialise the whole application: HAL, CAN, NVM load, F010 decode, brand configuration
+ *        (explicit per-motor configuration wins; default Grebo), and all control modules.
+ * @param per_motor_cfg  Optional explicit brand per motor (NULL = default).
  */
 void vcu_main_init(const vcu_mcu_brand_t per_motor_cfg[VCU_MCU_COUNT]);
 
 /**
- * @brief   Execute one deterministic cooperative scheduler task slot.
- * @details Invoked by the BSW OS task hooks (1 ms, 5 ms, 10 ms, 20 ms, 50 ms,
- *          100 ms) in bounded O(1) time with zero dynamic memory allocation.
- * @param   task_id  Task slot identifier from @ref vcu_task_id_t.
+ * @brief Dispatch one scheduler task ID to the corresponding task function.
+ * @param task_id  Task identifier.
  */
 void vcu_main_dispatch_task(vcu_task_id_t task_id);
 
 /**
- * @brief   Obtain a read-only pointer to the active ASW runtime snapshot.
- * @return  Non-NULL pointer to the statically allocated @ref vcu_asw_runtime_t.
+ * @brief Return the application runtime state (for diagnostics and tests).
+ * @return Pointer to the runtime state.
  */
 const vcu_asw_runtime_t *vcu_main_get_runtime(void);
 

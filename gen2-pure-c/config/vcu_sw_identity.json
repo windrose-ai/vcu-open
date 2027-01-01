@@ -1,5 +1,5 @@
 {
-  "current_software_version": "v2026.12.31.11",
+  "current_software_version": "v2027.01.01.1",
   "releases": [
     {
       "software_version": "v2026.12.29",
@@ -284,6 +284,36 @@
       "hex_segments": 59,
       "firmware_source_sha256": "e26495a17367800b81b93e31af845c8c224d15b23c80dc04931bad9d87b76605",
       "source_of_truth": "include/vdc_sw_version.h#VDC_SW_VERSION",
+      "status": "Offline build only. Not approved for flashing."
+    },
+    {
+      "software_version": "v2026.12.31.12",
+      "f195_did": "0xF195",
+      "f195_length_bytes": 14,
+      "f195_value": "v2026.12.31.12",
+      "epk_address": "0x80234000",
+      "epk_value": "EV22297B01 Windrose VCU Gen2 v2026.12.31.12 20261231",
+      "hex_file": "build_tc297_bsw/Windrose_VCU_Gen2_Global_v2026.12.31.12.hex",
+      "hex_size_bytes": 1043563,
+      "hex_sha256": "24b4441712a9e224b2b5fe98fce5e700c9debe6e5f84f4736526d25ac01af81a",
+      "hex_segments": 59,
+      "firmware_source_sha256": "1042c40e35f13bccab2d95d2312efc62e2b3524138abcb9da6fe27282cbeee25",
+      "source_of_truth": "include/vcu_sw_version.h#VCU_SW_VERSION",
+      "status": "Offline build only. Not approved for flashing."
+    },
+    {
+      "software_version": "v2027.01.01.1",
+      "f195_did": "0xF195",
+      "f195_length_bytes": 14,
+      "f195_value": "v2027.01.01.1 ",
+      "epk_address": "0x80234000",
+      "epk_value": "EV22297B01 Windrose VCU Gen2 v2027.01.01.1 20270101",
+      "hex_file": "build_tc297_bsw/Windrose_VCU_Gen2_Global_v2027.01.01.1.hex",
+      "hex_size_bytes": 1042065,
+      "hex_sha256": "e38b74c4925159ea16e137f677c69f2c49bd13e0ff3a6613c606a2e2d66a85e7",
+      "hex_segments": 59,
+      "firmware_source_sha256": "281b3b460fd08744313c571ac89c0fcf4b4794705eee733debf30e2d220258ec",
+      "source_of_truth": "include/vcu_sw_version.h#VCU_SW_VERSION",
       "status": "Offline build only. Not approved for flashing."
     }
   ]

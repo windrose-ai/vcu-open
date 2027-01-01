@@ -51,16 +51,15 @@
 #define SLIP_RECOVER_SHAFT_NM_S  (100.0f)
 /* Low-speed relative criterion constants (new, pending Wen confirmation; see step comment). */
 #define SLIP_REL_MIN_EXCESS_KMH  (1.5f)
-#define SLIP_REL_RATIO           (1.8f)
-#define SLIP_REL_REF_FLOOR_KMH   (1.0f)
+#define SLIP_REL_RATIO           (1.8f) /* Low-speed slip: wheel speed >= this ratio times reference speed counts as slip */
+#define SLIP_REL_REF_FLOOR_KMH   (1.0f) /* Low-speed slip: minimum reference speed used in the ratio test, km/h */
 
 /**
- * @brief   Execute motor_ratio operation within Wheel-Slip Detection & Conservative Torque Recovery Limiter.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-TRQ-005]
- * @param   i                Validated input/state parameter.
- * @param   gear             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the gear ratio of one motor for slip speed conversion: MCU2/MCU3 fixed ratio; MCU1/MCU4
+ *        2nd gear high ratio, otherwise 1st gear low ratio.
+ * @param i  Motor index.
+ * @param gear  Actual gear.
+ * @return Gear ratio.
  */
 static float motor_ratio(uint32_t i, uint8_t gear)
 {
@@ -71,10 +70,8 @@ static float motor_ratio(uint32_t i, uint8_t gear)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_slip_prot_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-TRQ-005]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Clear the per-motor slip protection context.
+ * @param ctx  Context (NULL ignored).
  */
 void vcu_slip_prot_init(vcu_slip_prot_ctx_t *ctx)
 {
@@ -84,13 +81,15 @@ void vcu_slip_prot_init(vcu_slip_prot_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms closed-loop slip supervision) in vcu_slip_prot_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-TRQ-005]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   cmd              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief 10 ms reduce-only per-motor drive slip protection: wheel speed from motor rpm and ratio;
+ *        reference = fresh EBS front axle speed, else slowest of at least two online motors. Slip if
+ *        reference < 25 km/h and excess >= 5 km/h, or relative criterion (excess >= 1.5 km/h and wheel
+ *        >= 1.8 x reference). Slipping motor drive command set to 0 for at least 1.2 s, then recovers
+ *        at 100 Nm/s shaft. Regen is not changed. Not newly detected during a 2-speed shift.
+ * @param ctx  Context.
+ * @param in  Motor speeds, gears, EBS speed, gear, mask.
+ * @param cmd  Per-motor commands, modified in place.
+ * @return Bitmask of motors with active slip flag.
  */
 uint8_t vcu_slip_prot_step(vcu_slip_prot_ctx_t *ctx,
                            const vcu_slip_prot_in_t *in,

@@ -21,10 +21,8 @@
 #include <string.h>
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in port_reset_rx.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-PWR-004]
- * @param   rx               Validated input/state parameter.
+ * @brief Clear the received charger-message flags and values of one port.
+ * @param rx  Charger receive state.
  */
 static void port_reset_rx(vcu_dc_charger_rx_t *rx)
 {
@@ -32,10 +30,9 @@ static void port_reset_rx(vcu_dc_charger_rx_t *rx)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_dc_charge_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
+ * @brief Initialise the GB/T 27930 DC-charge system: both ports idle, receive flags cleared, default
+ *        vehicle parameters.
+ * @param sys  DC-charge system (NULL ignored).
  */
 void vcu_dc_charge_init(vcu_dc_charge_sys_t *sys)
 {
@@ -62,11 +59,10 @@ void vcu_dc_charge_init(vcu_dc_charge_sys_t *sys)
 }
 
 /**
- * @brief   Execute vcu_dc_charge_set_vehicle_params operation within Dual-Port GB/T 27930 / CCS / MCS DC Fast-Charging State Machine & CAN Protocol.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
- * @param   veh              Validated input/state parameter.
+ * @brief Set the vehicle parameters announced in BRM/BCP (battery type from the factory table, rated
+ *        capacity, rated voltage, limits, VIN).
+ * @param sys  DC-charge system.
+ * @param veh  Vehicle parameters.
  */
 void vcu_dc_charge_set_vehicle_params(vcu_dc_charge_sys_t *sys, const vcu_dc_vehicle_param_t *veh)
 {
@@ -99,12 +95,11 @@ void vcu_dc_charge_set_vehicle_params(vcu_dc_charge_sys_t *sys, const vcu_dc_veh
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_dc_charge_on_rx.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
- * @param   port             Validated input/state parameter.
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Handle a charger frame received on one port: CHM, CRM, CTS, CML, CRO, CCS, CST, CSD, CEM;
+ *        stores values and sets freshness flags for the state machine.
+ * @param sys  DC-charge system.
+ * @param port  Port index.
+ * @param f  Received frame.
  */
 void vcu_dc_charge_on_rx(vcu_dc_charge_sys_t *sys, uint8_t port, const vcu_can_frame_t *f)
 {
@@ -163,10 +158,8 @@ void vcu_dc_charge_on_rx(vcu_dc_charge_sys_t *sys, uint8_t port, const vcu_can_f
 }
 
 /**
- * @brief   Execute clear_enables operation within Dual-Port GB/T 27930 / CCS / MCS DC Fast-Charging State Machine & CAN Protocol.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   p                Validated input/state parameter.
+ * @brief Clear all transmit enables of one port (stop sending charger-facing messages).
+ * @param p  Port state.
  */
 static void clear_enables(vcu_dc_charge_port_t *p)
 {
@@ -182,11 +175,10 @@ static void clear_enables(vcu_dc_charge_port_t *p)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms protocol scheduler & timeout supervisor) in vcu_dc_charge_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
- * @param   gun              Validated input/state parameter.
+ * @brief 10 ms GB/T 27930 state machine per port: handshake, parameter configuration, charging
+ *        (BCL/BCS), stop and statistics, with timeouts; uses charge-gun detection results.
+ * @param sys  DC-charge system.
+ * @param gun  Charge-gun detection output.
  */
 void vcu_dc_charge_step_10ms(vcu_dc_charge_sys_t *sys, const ChgGun_Out *gun)
 {
@@ -655,12 +647,11 @@ static void tx_bcs(vcu_can_ctrl_t ctrl, const vcu_dc_charge_port_t *p, uint32_t 
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_dc_charge_tx.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
- * @param   port             Validated input/state parameter.
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
+ * @brief Transmit the messages enabled for one port in this cycle (BHM, BRM, BCP, BRO, BCL, BCS, BSM,
+ *        BST, BSD, BEM).
+ * @param sys  DC-charge system.
+ * @param port  Port index.
+ * @param ctrl  CAN controller of the port.
  */
 void vcu_dc_charge_tx(vcu_dc_charge_sys_t *sys, uint8_t port, vcu_can_ctrl_t ctrl)
 {
@@ -691,11 +682,9 @@ void vcu_dc_charge_tx(vcu_dc_charge_sys_t *sys, uint8_t port, vcu_can_ctrl_t ctr
 }
 
 /**
- * @brief   Execute vcu_dc_charge_any_drive_inhibit operation within Dual-Port GB/T 27930 / CCS / MCS DC Fast-Charging State Machine & CAN Protocol.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-004]
- * @param   sys              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether any charge port requires the drive-away inhibit (gun connected or charging).
+ * @param sys  DC-charge system.
+ * @return true if drive must be inhibited.
  */
 bool vcu_dc_charge_any_drive_inhibit(const vcu_dc_charge_sys_t *sys)
 {

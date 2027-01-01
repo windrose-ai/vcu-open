@@ -108,10 +108,10 @@ typedef enum {
 
 /* Factory verified ADC scaling constants */
 #define VCU_HAL_AD2VOLT_KEY_K30  (0.00896f)  /* ioPedaccPot1_facAd2Volt_val */
-#define VCU_HAL_ADC_MAX_COUNTS   (4095.0f)
-#define VCU_HAL_ADC_VREF_MV      (5000.0f)
+#define VCU_HAL_ADC_MAX_COUNTS   (4095.0f) /* Full-scale 12-bit ADC count */
+#define VCU_HAL_ADC_VREF_MV      (5000.0f) /* ADC reference voltage, mV */
 #define VCU_HAL_KEYON_THRESH_V   (9.0f)      /* KL15 > 9V = Key ON (24V truck) */
-#define VCU_HAL_HVIL_FREQ_HZ     (100U)
+#define VCU_HAL_HVIL_FREQ_HZ     (100U) /* HVIL output PWM frequency, Hz */
 #define VCU_HAL_HVIL_DUTY_X10    (500U)      /* 50.0% duty */
 
 typedef struct {
@@ -128,31 +128,105 @@ typedef struct {
     bool     power_turn_cmd[VCU_HAL_PWR_CHANNELS];
 } vcu_hal_out_t;
 
+/**
+ * @brief Initialise the HAL: clear input/output shadows; on the TC297B target initialise HLSO (including
+ *        wake high-side drivers HSO03/HSO09/HSO10 for MCU, TCU, DC/DC, PDU, BDU, CMU), 24 ADC, 16 DI,
+ *        4 IPWM (including HVIL input) and 8 OPWM channels, and turn on the four 5 V sensor supplies.
+ */
 void vcu_hal_io_init(void);
+/**
+ * @brief Read all ADC (raw counts clamped to 4095), DI and IPWM channels into the input structure.
+ *        IPWM duty from the BSW (0.01 %/count) is converted to 0.1 %/count. On the host the simulated
+ *        shadow values are returned.
+ * @param in  Input structure to fill (NULL ignored).
+ */
 void vcu_hal_io_read_all(vcu_hal_in_t *in);
+/**
+ * @brief Write HLSO on/off commands, OPWM frequency and duty (duty clamped to 1000 = 100.0 %, converted
+ *        to BSW 0.01 % units) and 5 V supply commands; stores them in the output shadow.
+ * @param out  Output commands (NULL ignored).
+ */
 void vcu_hal_io_write_all(const vcu_hal_out_t *out);
 
-/* Factory-sourced physical unit conversion helpers */
+/**
+ * @brief Convert a raw 12-bit ADC count (clamped to 4095) of the KL15/K30 voltage input to volts using
+ *        VCU_HAL_AD2VOLT_KEY_K30.
+ * @param raw_counts  ADC counts.
+ * @return Voltage in V.
+ */
 float vcu_hal_adc_to_key_volts(uint16_t raw_counts);
+/**
+ * @brief Convert a raw 12-bit ADC count (clamped to 4095) to millivolts with 5000 mV reference.
+ * @param raw_counts  ADC counts.
+ * @return Voltage in mV.
+ */
 float vcu_hal_adc_to_5v_mv(uint16_t raw_counts);
+/**
+ * @brief Convert a ratiometric air-pressure sensor ADC count to kPa: 0.5 V = 0 kPa, 4.5 V = 1200 kPa,
+ *        clamped outside that range.
+ * @param raw_counts  ADC counts.
+ * @return Pressure in kPa, 0..1200.
+ */
 float vcu_hal_adc_to_air_kpa(uint16_t raw_counts);
 /* BSW-to-App PWM unit contract (TC297B EcoCoder BSW):
  *   BSW F_Abstr_OPWM_Set() and F_Abstr_IPWM_GetWF() BOTH use 0.01% per count (0..10000 = 0.00%..100.00%).
  *   Application layer uses 0.1% per count (0..1000 = 0.0%..100.0%, e.g. 50.0% = 500).
  *   Always convert via these helpers so OPWM and IPWM stay symmetric (fixes P0-3 10x HVIL bug). */
 #define VCU_HAL_BSW_PWM_FULL_SCALE  (10000UL)
-#define VCU_HAL_APP_PWM_FULL_SCALE  (1000UL)
-#define VCU_HAL_BSW_TO_APP_PWM_DIV  (10UL)
+#define VCU_HAL_APP_PWM_FULL_SCALE  (1000UL) /* Application PWM full scale, 0.1 %/count (1000 = 100.0 %) */
+#define VCU_HAL_BSW_TO_APP_PWM_DIV  (10UL) /* Divisor converting BSW 0.01 % counts to application 0.1 % counts */
 
+/**
+ * @brief Convert BSW PWM duty (0.01 %/count, 0..10000) to application duty (0.1 %/count, 0..1000),
+ *        rounded to nearest.
+ * @param bsw_duty_x100  BSW duty.
+ * @return Application duty_x10.
+ */
 uint32_t vcu_hal_bsw_pwm_to_duty_x10(uint32_t bsw_duty_x100);
+/**
+ * @brief Convert application duty (0.1 %/count, 0..1000) to BSW PWM duty (0.01 %/count, 0..10000).
+ * @param duty_x10  Application duty.
+ * @return BSW duty.
+ */
 uint32_t vcu_hal_duty_x10_to_bsw_pwm(uint16_t duty_x10);
+/**
+ * @brief Decide whether the HVIL PWM return is valid: period non-zero and duty within 20.0 %..80.0 %
+ *        (duty_x10 200..800).
+ * @param period  PWM period.
+ * @param duty_x10  Duty in 0.1 %.
+ * @return true if HVIL closed.
+ */
 bool  vcu_hal_ipwm_hvil_closed(uint32_t period, uint32_t duty_x10);
 
-/* Host simulation / HIL accessors (compiled on host; safe no-op/shadow on target) */
+/**
+ * @brief Host simulation: set an ADC channel raw value (clamped to 4095).
+ * @param ch  ADC channel.
+ * @param raw_counts  Raw counts.
+ */
 void vcu_hal_sim_set_adc_raw(vcu_adc_ch_t ch, uint16_t raw_counts);
+/**
+ * @brief Host simulation: set an ADC channel from millivolts (clamped 0..5000 mV) converted to counts.
+ * @param ch  ADC channel.
+ * @param mv  Voltage in mV.
+ */
 void vcu_hal_sim_set_adc_mv(vcu_adc_ch_t ch, float mv);
+/**
+ * @brief Host simulation: set a digital input state.
+ * @param ch  DI channel.
+ * @param state  Input state.
+ */
 void vcu_hal_sim_set_di(vcu_di_ch_t ch, bool state);
+/**
+ * @brief Host simulation: set an IPWM channel period and duty (0.1 %).
+ * @param ch  IPWM channel.
+ * @param period  Period.
+ * @param duty_x10  Duty in 0.1 %.
+ */
 void vcu_hal_sim_set_ipwm(vcu_ipwm_ch_t ch, uint32_t period, uint32_t duty_x10);
+/**
+ * @brief Host simulation: copy the last written output shadow.
+ * @param out  Output (NULL ignored).
+ */
 void vcu_hal_sim_get_out(vcu_hal_out_t *out);
 
 #endif /* VCU_HAL_IO_H */

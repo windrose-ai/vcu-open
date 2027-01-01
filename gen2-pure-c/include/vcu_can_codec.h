@@ -62,12 +62,12 @@
 
 /* CAN_CTRL_E: Aux HV / Thermal */
 #define VCU_CAN_ID_WPTC1_STS          (0x18032779UL)
-#define VCU_CAN_ID_WPTC2_STS          (0x18032760UL)
-#define VCU_CAN_ID_PDU_DCAC1_STS      (0x1804276EUL)
-#define VCU_CAN_ID_PDU_DCAC1_FLT      (0x1805276EUL)
-#define VCU_CAN_ID_PDU_OIL1_STS       (0x18042771UL)
-#define VCU_CAN_ID_PDU_OIL1_FLT       (0x18052771UL)
-#define VCU_CAN_ID_PDU_DCDC2_STS      (0x1808D0D6UL)
+#define VCU_CAN_ID_WPTC2_STS          (0x18032760UL) /* WPTC2 (coolant heater 2) status, CAN_CTRL_E */
+#define VCU_CAN_ID_PDU_DCAC1_STS      (0x1804276EUL) /* DCAC1 (DC/AC inverter) status, CAN_CTRL_E */
+#define VCU_CAN_ID_PDU_DCAC1_FLT      (0x1805276EUL) /* DCAC1 fault status, CAN_CTRL_E */
+#define VCU_CAN_ID_PDU_OIL1_STS       (0x18042771UL) /* Oil pump 1 status, CAN_CTRL_E */
+#define VCU_CAN_ID_PDU_OIL1_FLT       (0x18052771UL) /* Oil pump 1 fault status, CAN_CTRL_E */
+#define VCU_CAN_ID_PDU_DCDC2_STS      (0x1808D0D6UL) /* DCDC2 status, CAN_CTRL_E */
 #define VCU_CAN_ID_PDU_DCDC1_MSG1     (0x1801276FUL) /* DCDC1 output V (0.2V/bit), I, T, DTC */
 #define VCU_CAN_ID_PDU_DCDC2_MSG1     (0x180127D6UL) /* DCDC2 output V (0.2V/bit), I, T, DTC */
 #define VCU_CAN_ID_PDU_MSG1           (0x18012778UL) /* PDU relays, work status, insulation */
@@ -80,11 +80,11 @@
 #define VCU_CAN_ID_GBT_CRM            (0x1801F456UL) /* PGN 0x000100: Charger Recognition */
 #define VCU_CAN_ID_GBT_CTS            (0x1807F456UL) /* PGN 0x000700: Charger Time Sync */
 #define VCU_CAN_ID_GBT_CML            (0x1808F456UL) /* PGN 0x000800: Charger Max Output */
-#define VCU_CAN_ID_GBT_CRO            (0x100AF456UL)
-#define VCU_CAN_ID_GBT_CCS            (0x1812F456UL)
-#define VCU_CAN_ID_GBT_CST            (0x101AF456UL)
-#define VCU_CAN_ID_GBT_CSD            (0x181DF456UL)
-#define VCU_CAN_ID_GBT_CEM            (0x081FF456UL)
+#define VCU_CAN_ID_GBT_CRO            (0x100AF456UL) /* GB/T 27930 CRO charger ready, charger -> vehicle */
+#define VCU_CAN_ID_GBT_CCS            (0x1812F456UL) /* GB/T 27930 CCS charger charging status, charger -> vehicle */
+#define VCU_CAN_ID_GBT_CST            (0x101AF456UL) /* GB/T 27930 CST charger stop, charger -> vehicle */
+#define VCU_CAN_ID_GBT_CSD            (0x181DF456UL) /* GB/T 27930 CSD charger statistics, charger -> vehicle */
+#define VCU_CAN_ID_GBT_CEM            (0x081FF456UL) /* GB/T 27930 CEM charger error, charger -> vehicle */
 
 /* ---------- Verified Factory CAN TX IDs ---------- */
 #define VCU_CAN_TX_MCU1_CMD           (0x18017427UL) /* +0..3 (0x18017427..0x18017727) on CAN_CTRL_D */
@@ -101,19 +101,19 @@
 #define VCU_CAN_TX_WPTC1_CMD          (0x18F00A27UL) /* VCU_WPTC1 on CAN_CTRL_E (100 ms) */
 #define VCU_CAN_TX_WPTC2_CMD          (0x18F00B27UL) /* VCU_WPTC2 on CAN_CTRL_E (100 ms) */
 #define VCU_CAN_TX_GBT_BHM            (0x182756F4UL) /* CAN_CTRL_C (Gun 1) & CAN_CTRL_B (Gun 2) */
-#define VCU_CAN_TX_GBT_BRO            (0x100956F4UL)
-#define VCU_CAN_TX_GBT_BCL            (0x181056F4UL)
-#define VCU_CAN_TX_GBT_BST            (0x101956F4UL)
-#define VCU_CAN_TX_GBT_BSD            (0x181C56F4UL)
-#define VCU_CAN_TX_GBT_BEM            (0x081E56F4UL)
+#define VCU_CAN_TX_GBT_BRO            (0x100956F4UL) /* GB/T 27930 BRO vehicle ready, vehicle -> charger */
+#define VCU_CAN_TX_GBT_BCL            (0x181056F4UL) /* GB/T 27930 BCL battery charging demand, vehicle -> charger */
+#define VCU_CAN_TX_GBT_BST            (0x101956F4UL) /* GB/T 27930 BST vehicle stop, vehicle -> charger */
+#define VCU_CAN_TX_GBT_BSD            (0x181C56F4UL) /* GB/T 27930 BSD vehicle statistics, vehicle -> charger */
+#define VCU_CAN_TX_GBT_BEM            (0x081E56F4UL) /* GB/T 27930 BEM vehicle error, vehicle -> charger */
 #define VCU_CAN_TX_GBT_BCS            (0x1C1156F4UL) /* 9-byte BAM, PGN 0x001100 */
 #define VCU_CAN_TX_GBT_BSM            (0x181356F4UL) /* 7-byte single frame, PGN 0x001300 */
-#define VCU_CAN_TX_GBT_TP_CM          (0x1CEC56F4UL)
-#define VCU_CAN_TX_GBT_TP_DT          (0x1CEB56F4UL)
+#define VCU_CAN_TX_GBT_TP_CM          (0x1CEC56F4UL) /* J1939 BAM TP.CM connection management for multi-frame GB/T messages */
+#define VCU_CAN_TX_GBT_TP_DT          (0x1CEB56F4UL) /* J1939 BAM TP.DT data transfer for multi-frame GB/T messages */
 
 /* Coverage accounting constants (exact, honest counts) */
 #define VCU_CAN_CODEC_RX_IDS_IMPL     (91U)
-#define VCU_CAN_CODEC_TX_IDS_IMPL     (24U)
+#define VCU_CAN_CODEC_TX_IDS_IMPL     (24U) /* Number of TX CAN IDs implemented by the codec */
 
 typedef struct {
     /* Powertrain: GSM + MCU1..4 + TCU1..2 */
@@ -205,6 +205,7 @@ typedef struct {
     float        bms_soc_pct;
     float        bms_max_temp_c;
     float        bms_min_temp_c;
+    bool         bms_min_temp_seen; /* Sticky: at least one CMU TEMP_VOLT (0x18FF3968..6D) decoded since init */
     float        bms_peak_dischg_kw;
     float        bms_peak_regen_kw;
     uint8_t      bms_max_fault_level;
@@ -327,20 +328,48 @@ typedef struct {
     uint32_t     tx_encoded_total;
 } vcu_can_rx_state_t;
 
+/**
+ * @brief Initialise the CAN codec receive state: clears decoded signals, sets safe defaults (e.g.
+ *        minimum cell temperature default) and freshness flags.
+ * @param st  Codec receive state (NULL ignored).
+ */
 void vcu_can_codec_init(vcu_can_rx_state_t *st);
+/**
+ * @brief Bind the DC-charge system object so received charger frames can be forwarded to it.
+ * @param dc_sys  DC-charge system (may be NULL to unbind).
+ */
 void vcu_can_codec_bind_dc_charge(vcu_dc_charge_sys_t *dc_sys);
 
-/* Drains all 6 CAN controller RX rings and updates decoded signals + per-tick freshness */
+/**
+ * @brief Drain the receive queues of all CAN controllers and dispatch each frame to the decoder of
+ *        its controller, updating decoded signals and freshness.
+ * @param st  Codec receive state (NULL ignored).
+ */
 void vcu_can_codec_rx_poll(vcu_can_rx_state_t *st);
 
-/* Clears per-10ms tick freshness flags AFTER 10ms control step consumes them */
+/**
+ * @brief Clear the per-cycle freshness flags after the 10 ms task has consumed them, so stale frames
+ *        are detected on the next cycle.
+ * @param st  Codec receive state (NULL ignored).
+ */
 void vcu_can_codec_clear_tick_fresh(vcu_can_rx_state_t *st);
 
 /* Exact Gen 1 Grebo bit-reflected CRC8 (poly 0x1D, init/xorout 0xFF, data0=0x39 over bytes 1..7) */
 uint8_t vcu_can_crc8_1d_seed(const uint8_t frame_bytes_1_to_7[7], uint8_t seed);
+/* Exact copy of Gen 1 MATLABFunction_Checksum (bit-reflected CRC8, poly 0x1D, data0=0x39) */
 uint8_t vcu_can_grebo_crc8(const uint8_t frame_bytes_1_to_7[7]);
 
-/* Encodes & transmits 10ms powertrain/HV CAN frames (MCU1..4, TCU, BMS) */
+/**
+ * @brief Transmit the 10 ms command frames: MCU1..4 torque/speed commands 0x18017427..0x18017727 on
+ *        CAN_CTRL_D with rolling counter and CRC8, plus TCU shift commands.
+ * @param st  Codec state (rolling counters).
+ * @param mcu_cmd  Per-motor command array.
+ * @param shift_out  Shift/gear outputs.
+ * @param hv_out  HV state outputs.
+ * @param drive_mode  Drive mode.
+ * @param brake_valid  Brake active flag.
+ * @param chg_active  Charging active flag.
+ */
 void vcu_can_codec_tx_10ms(vcu_can_rx_state_t *st,
                            const vcu_mcu_cmd_t mcu_cmd[VCU_MCU_COUNT],
                            const vcu_shift_out_t *shift_out,
@@ -349,21 +378,41 @@ void vcu_can_codec_tx_10ms(vcu_can_rx_state_t *st,
                            bool brake_valid,
                            bool chg_active);
 
-/* Encodes & transmits 20ms chassis CAN frames (CCVS speed, ETC2 gear, EEC2 pedal) */
+/**
+ * @brief Transmit the 20 ms frames on CAN_CTRL_A: CCVS 0x18FEF100, ETC2 0x18F00503 (selected and
+ *        current gear, offset -125) and EEC2 0x0CF00300 (accelerator pedal, 0.4 %/bit).
+ * @param st  Codec state.
+ * @param veh_speed_kmh  Vehicle speed in km/h.
+ * @param brake_valid  Brake active flag.
+ * @param logic_gear  Logical gear N/D/R.
+ * @param validated_pedal_pct  Validated accelerator pedal in %.
+ */
 void vcu_can_codec_tx_20ms(vcu_can_rx_state_t *st,
                            float veh_speed_kmh,
                            bool brake_valid,
                            vcu_gear_t logic_gear,
                            float validated_pedal_pct);
 
-/* Encodes & transmits 50ms status & aux HV CAN frames (VCU status, PDU/Aux) */
+/**
+ * @brief Transmit the 50 ms status frames, including safety, HV, MCU and auxiliary status.
+ * @param st  Codec state.
+ * @param safety_out  Safety monitor outputs.
+ * @param hv_out  HV state outputs.
+ * @param mcu_sys_out  MCU system outputs.
+ * @param aux_out  Auxiliary outputs.
+ */
 void vcu_can_codec_tx_50ms(vcu_can_rx_state_t *st,
                            const vcu_safety_out_t *safety_out,
                            const vcu_hv_out_t *hv_out,
                            const vcu_mcu_sys_out_t *mcu_sys_out,
                            const vcu_aux_out_t *aux_out);
 
-/* Encodes & transmits 100ms thermal & charging BHM frames (WPTC1/2, Gun1/2 BHM) */
+/**
+ * @brief Transmit the 100 ms frames, including WPTC1/WPTC2 heater commands 0x18F00A27/0x18F00B27 on
+ *        CAN_CTRL_E (enable bit, power 0.1 kW/bit, outlet temperature 1 degC/bit offset -40).
+ * @param st  Codec state.
+ * @param thermal_out  Thermal outputs.
+ */
 void vcu_can_codec_tx_100ms(vcu_can_rx_state_t *st,
                             const vcu_thermal_out_t *thermal_out,
                             const ChgGun_Out *chg_out);

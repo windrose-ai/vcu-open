@@ -52,6 +52,8 @@ typedef struct {
     float             tire_radius_m;            /* Dynamic F010[11] tire radius (<=0.1 -> VCU_TIRE_ROLL_RADIUS_M fallback) */
     float             bms_soc_pct;              /* Real-time BMS pack SOC (0..100%) for full-charge regen gate */
     bool              bms_soc_valid;            /* True when BMS SOC frame is fresh/valid */
+    float             bms_min_cell_temp_c;      /* Minimum cell temperature (degC), CMU TEMP_VOLT min across CMU1..6 */
+    bool              bms_min_cell_temp_valid;  /* True once a CMU TEMP_VOLT frame has been decoded (not the init default) */
 } vcu_torque_in_t;
 
 typedef struct {
@@ -75,6 +77,7 @@ typedef struct {
     bool    bms_regen_limited;
     bool    max_speed_limited;
     bool    soc_regen_inhibited;   /* True when BMS SOC >96% (hysteresis <=95%) inhibits regen */
+    bool    cold_regen_inhibited;  /* True when min cell temp < 5 degC inhibits regen (pending Wen confirmation) */
 } vcu_torque_out_t;
 
 typedef struct {
@@ -98,7 +101,22 @@ typedef struct {
     vcu_gear_t prev_gear;
 } vcu_torque_ctx_t;
 
+/**
+ * @brief Initialise the torque arbitration context: filters, previous outputs, creep and hill-hold
+ *        states, grade estimator.
+ * @param ctx  Torque context (NULL ignored).
+ */
 void vcu_torque_init(vcu_torque_ctx_t *ctx);
+/**
+ * @brief 10 ms torque arbitration: ECO-only drive map from pedal and speed, reverse speed cap, creep
+ *        and hill-hold with mass/grade dependent cap, coast and brake regen with low-speed fade, SOC
+ *        and low-temperature regen inhibit (min cell < 5 degC, pending confirmation), speed limiter,
+ *        fault derate, and rate/jerk limited output torque.
+ * @param ctx  Torque context.
+ * @param in  Driver, vehicle and BMS inputs.
+ * @param dt_s  Step in s.
+ * @param out  Wheel torque request and limit flags.
+ */
 void vcu_torque_step(vcu_torque_ctx_t *ctx, const vcu_torque_in_t *in,
                      float dt_s, vcu_torque_out_t *out);
 

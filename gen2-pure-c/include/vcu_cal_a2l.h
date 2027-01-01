@@ -12,11 +12,11 @@
 #include "vcu_types.h"
 
 #if defined(__TRICORE__)
-#define VCU_CAL_CONST   const volatile __attribute__((section(".rodata.vcu_cal")))
-#define VCU_MEAS_VAR    volatile __attribute__((section(".bss.vcu_meas")))
+#define VCU_CAL_CONST   const volatile __attribute__((section(".rodata.vcu_cal"))) /* Calibration constant qualifier; on TriCore placed in .rodata.vcu_cal for A2L */
+#define VCU_MEAS_VAR    volatile __attribute__((section(".bss.vcu_meas"))) /* Measurement variable qualifier; on TriCore placed in .bss.vcu_meas for A2L */
 #else
-#define VCU_CAL_CONST   const volatile
-#define VCU_MEAS_VAR    volatile
+#define VCU_CAL_CONST   const volatile /* Calibration constant qualifier; on TriCore placed in .rodata.vcu_cal for A2L */
+#define VCU_MEAS_VAR    volatile /* Measurement variable qualifier; on TriCore placed in .bss.vcu_meas for A2L */
 #endif
 
 #endif /* VCU_CAL_A2L_H */

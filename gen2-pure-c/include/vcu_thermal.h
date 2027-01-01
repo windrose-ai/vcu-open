@@ -10,7 +10,7 @@
 #include "vcu_types.h"
 #include "vcu_config.h"
 
-#define VCU_THERMAL_MCU_COUNT (4U)
+#define VCU_THERMAL_MCU_COUNT (4U) /* Number of MCU thermal channels */
 
 typedef struct {
     vcu_mcu_variant_t mcu_variant;                         /* Fallback single-variant field */
@@ -35,7 +35,19 @@ typedef struct {
     bool    chiller_enable;
 } vcu_thermal_out_t;
 
+/**
+ * @brief Clear the WPTC heating and chiller cooling latches.
+ */
 void vcu_thermal_init(void);
+/**
+ * @brief 100 ms thermal control: per-motor MCU pump PWM (maximum over active motors, output only when
+ *        HV ready or charging); battery chiller on at max cell >= 35 degC, off <= 30 degC; WPTC heating
+ *        on at min cell <= 5 degC while not cooling, off >= 12 degC; battery pump 40..100 % when cooling,
+ *        55 % when heating, else 20 %; radiator fan from max MCU temperature (45..80 degC), at least
+ *        60 % while cooling. All off when neither HV ready nor charging.
+ * @param in  Temperatures, HV/charging state, brands.
+ * @param out  Pump, fan, WPTC and chiller outputs.
+ */
 void vcu_thermal_step_100ms(const vcu_thermal_in_t *in, vcu_thermal_out_t *out);
 
 #endif /* VCU_THERMAL_H */

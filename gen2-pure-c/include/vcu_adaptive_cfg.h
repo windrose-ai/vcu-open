@@ -48,18 +48,18 @@
  *    Verified from WH11_12_15_VDC_V1_1_03L_GLB_BW.c L166046-166080 & 配置字.txt
  * ========================================================================== */
 #define VCU_F010_IDX_BAT_TYPE        (0U)
-#define VCU_F010_IDX_MOT_TYPE        (1U)
-#define VCU_F010_IDX_EP_TYPE         (2U)
-#define VCU_F010_IDX_FCU_TYPE        (3U)
+#define VCU_F010_IDX_MOT_TYPE        (1U) /* F010[1]: motor configuration (MotType: 2/3/4 motors and which motors) */
+#define VCU_F010_IDX_EP_TYPE         (2U) /* F010[2]: EP type configuration byte */
+#define VCU_F010_IDX_FCU_TYPE        (3U) /* F010[3]: FCU type configuration byte */
 #define VCU_F010_IDX_LCC2_TYPE       (4U) /* Left charge port standard */
 #define VCU_F010_IDX_RCC2_TYPE       (5U) /* Right charge port standard */
-#define VCU_F010_IDX_TCU_DBC         (6U)
-#define VCU_F010_IDX_CMU_FLT_VER     (7U)
+#define VCU_F010_IDX_TCU_DBC         (6U) /* F010[6]: TCU DBC/configuration byte */
+#define VCU_F010_IDX_CMU_FLT_VER     (7U) /* F010[7]: CMU fault-code version */
 #define VCU_F010_IDX_AREA_TYPE       (8U) /* Market + speed limit source */
-#define VCU_F010_IDX_DOUBLECHG_TYPE  (9U)
-#define VCU_F010_IDX_HW_TYPE         (10U)
-#define VCU_F010_IDX_TIRE_RADIUS     (11U)
-#define VCU_F010_IDX_ZF_TYPE         (12U)
+#define VCU_F010_IDX_DOUBLECHG_TYPE  (9U) /* F010[9]: dual charge gun flag (nonzero = dual gun) */
+#define VCU_F010_IDX_HW_TYPE         (10U) /* F010[10]: hardware type configuration byte */
+#define VCU_F010_IDX_TIRE_RADIUS     (11U) /* F010[11]: tire rolling radius selection (see vcu_f010_tire_radius_t) */
+#define VCU_F010_IDX_ZF_TYPE         (12U) /* F010[12]: brake system type (0 Kormee, 1 ZF) */
 #define VCU_F010_IDX_UNNAMED_13      (13U) /* Likely LtSnsr — UNVERIFIED */
 #define VCU_F010_IDX_UNNAMED_14      (14U) /* Likely CANThreewv — UNVERIFIED */
 #define VCU_F010_IDX_GEN2_RESV_START (15U) /* [15..19] reserved for Gen 2-only fields (verified=false) */
@@ -67,10 +67,10 @@
 /* F010[15]=MCU1, [16]=MCU2, [17]=MCU3, [18]=MCU4.
  * 0x00/0x01 = Grebo, 0x02 = Esprin, other = UNKNOWN for that motor only. */
 #define VCU_F010_IDX_MCU_BRAND       (15U)
-#define VCU_F010_MCU_BRAND_GREBO     (0x00U)
-#define VCU_F010_MCU_BRAND_GREBO_EXPLICIT (0x01U)
-#define VCU_F010_MCU_BRAND_ESPRIN    (0x02U)
-#define VCU_F010_MCU_BRAND_UNKNOWN_CODE (0xFFU)
+#define VCU_F010_MCU_BRAND_GREBO     (0x00U) /* F010[15..18] code 0x00: Grebo (格雷博) MCU */
+#define VCU_F010_MCU_BRAND_GREBO_EXPLICIT (0x01U) /* F010[15..18] code 0x01: Grebo (格雷博) MCU, explicit */
+#define VCU_F010_MCU_BRAND_ESPRIN    (0x02U) /* F010[15..18] code 0x02: Esprin (伊斯普林) MCU */
+#define VCU_F010_MCU_BRAND_UNKNOWN_CODE (0xFFU) /* Reported brand code 0xFF: MCU brand unknown */
 
 /* [0] BatType enum */
 typedef enum {
@@ -238,7 +238,7 @@ typedef struct {
  *    If spread >= single global threshold for 20 consecutive cycles -> QCM_BatCompareVOverflag.
  * ========================================================================== */
 #define VCU_QCM_PACK_MAX_COUNT       (6U)
-#define VCU_QCM_DEBOUNCE_CYCLES      (20U)
+#define VCU_QCM_DEBOUNCE_CYCLES      (20U) /* Consecutive cycles the pack voltage spread must stay >= threshold before QCM_BatCompareVOverflag */
 
 typedef struct {
     float threshold_v;    /* Single global threshold for ALL battery types — TODO(powertrain) */
@@ -325,8 +325,20 @@ typedef struct {
     vcu_f010_cfg_t             f010_cfg;
 } vcu_adaptive_chg_in_t;
 
-/* API */
+/**
+ * @brief Return the regional speed-limit profile (legal max speed, limiter mandate) for F010[8] AreaType.
+ *        An out-of-range area falls back to the GB (China) profile. AreaType only selects the legal
+ *        speed limit; it never forks control, CAN, torque or regen behaviour (one worldwide image).
+ * @param area  Decoded F010[8] area type.
+ * @return Pointer to the static profile entry (never NULL).
+ */
 const vcu_area_profile_t *vcu_adaptive_get_area_profile(vcu_f010_area_type_t area);
+/**
+ * @brief Convert the F010[11] tire-radius enumeration to the rolling radius in metres.
+ *        Unknown enumeration values return the 0.495 m default (3.110 m circumference).
+ * @param tire_enum  F010[11] tire radius code.
+ * @return Rolling radius in m.
+ */
 float vcu_f010_tire_radius_m(uint8_t tire_enum);
 /* Standard 4-bit per-motor enable/disable masks (bit0=MCU1, bit1=MCU2, bit2=MCU3, bit3=MCU4) */
 #define VCU_MOTOR_MASK_4MOT_M1234  (0x0FU) /* MCU1 + MCU2 + MCU3 + MCU4 */
@@ -336,39 +348,134 @@ float vcu_f010_tire_radius_m(uint8_t tire_enum);
 #define VCU_MOTOR_MASK_3MOT_NO_M2  (0x0DU) /* MCU1 + MCU3 + MCU4 */
 #define VCU_MOTOR_MASK_3MOT_NO_M4  (0x07U) /* MCU1 + MCU2 + MCU3 */
 
+/**
+ * @brief Derive the active-motor bitmask (bit0=MCU1 .. bit3=MCU4) from F010[1] MotType.
+ *        Gen 1 rule: the calibration override applies only when > 0. MotType 2 = M3+M4, 3 = M1+M2+M4,
+ *        another 2-motor code = M1+M4, otherwise all four motors.
+ * @param f010_mot_type  F010[1] motor-type code.
+ * @param cal_override  Calibration override MotType (0 = not used).
+ * @param out_eff_mot_type  Optional output: effective MotType used (may be NULL).
+ * @param out_motor_count  Optional output: number of active motors (may be NULL).
+ * @return Active motor bitmask, bits 0..3.
+ */
 uint8_t vcu_f010_motor_active_mask(uint8_t f010_mot_type, uint8_t cal_override,
                                    uint8_t *out_eff_mot_type, uint8_t *out_motor_count);
+/**
+ * @brief Count the active motors in a motor bitmask (bits 0..3 only).
+ * @param mask  Motor bitmask, bit0=MCU1 .. bit3=MCU4.
+ * @return Number of set bits, 0..4.
+ */
 uint8_t vcu_motor_mask_popcount(uint8_t mask);
+/**
+ * @brief Apply a motor-mask override (e.g. from NVM or UDS) to a decoded F010 configuration and
+ *        recompute the active motor count. A zero override leaves the configuration unchanged.
+ * @param cfg  Decoded F010 configuration to update (NULL ignored).
+ * @param override_mask  Motor bitmask to apply, bits 0..3 (0 = no override).
+ */
 void    vcu_adaptive_apply_motor_mask(vcu_f010_cfg_t *cfg, uint8_t override_mask);
+/**
+ * @brief Decode the 20-byte EOL configuration word F010 into typed fields: battery type, motor type,
+ *        charge-port standards, area type, tire radius, and per-motor MCU brand codes F010[15..18].
+ *        Legal max speed and limiter mandate come only from F010[8] AreaType.
+ * @param f010  Raw 20-byte F010 payload.
+ * @param out  Decoded configuration output (NULL ignored).
+ */
 void vcu_adaptive_decode_f010(const uint8_t f010[VCU_NVM_F010_LEN], vcu_f010_cfg_t *out);
+/**
+ * @brief Encode a typed F010 configuration back into the 20-byte raw F010 payload (inverse of
+ *        vcu_adaptive_decode_f010), used before storing F010 to EEPROM.
+ * @param cfg  Typed configuration input (NULL ignored).
+ * @param f010  20-byte output buffer (NULL ignored).
+ */
 void vcu_adaptive_encode_f010(const vcu_f010_cfg_t *cfg, uint8_t f010[VCU_NVM_F010_LEN]);
 
+/**
+ * @brief Return the worldwide Grebo parameter set shared by all markets.
+ * @return Pointer to the static parameter structure (never NULL).
+ */
 const vcu_grebo_world_params_t *vcu_adaptive_get_grebo_world_params(void);
+/**
+ * @brief Return the CAN controller / ID mapping of one charge port.
+ * @param port_idx  Charge port index (0 = port A, 1 = port B).
+ * @return Pointer to the port map, or NULL if port_idx is out of range.
+ */
 const vcu_chg_port_can_map_t *vcu_adaptive_get_chg_port_map(uint8_t port_idx);
+/**
+ * @brief Return the reference truck fixture record (EP1-3 configuration) used by tests and checks.
+ * @return Pointer to the static fixture (never NULL).
+ */
 const vcu_truck_fixture_t *vcu_adaptive_get_ep1_3_fixture(void);
 
-/* Grebo-only safe startup gate (inert supplier-detect stub) */
+/**
+ * @brief Initialise the MCU supplier-detection context to its safe startup state (no supplier
+ *        confirmed yet, torque inhibited until a Grebo MCU reports online/ready).
+ * @param ctx  Supplier-detection context (NULL ignored).
+ */
 void vcu_supp_detect_init(vcu_supp_detect_ctx_t *ctx);
+/**
+ * @brief Seed the supplier-detection context with the Grebo identity, used when the configuration
+ *        already declares Grebo MCUs.
+ * @param ctx  Supplier-detection context (NULL ignored).
+ */
 void vcu_supp_detect_seed_grebo(vcu_supp_detect_ctx_t *ctx);
+/**
+ * @brief 10 ms step of MCU supplier detection: evaluates observed MCU identity against the configured
+ *        brand and keeps torque inhibited while the supplier is unknown, conflicting or not ready.
+ * @param ctx  Supplier-detection context (must be non-NULL).
+ * @param in  Current-cycle observations (must be non-NULL).
+ * @param out  Detection result including torque_inhibit (must be non-NULL).
+ */
 void vcu_supp_detect_step_10ms(vcu_supp_detect_ctx_t *ctx,
                                const vcu_supp_detect_in_t *in,
                                vcu_supp_detect_out_t *out);
 
-/* Single global QCM_BatCompareV */
+/**
+ * @brief Initialise the battery-pack voltage-spread (QCM) comparison context: clears debounce
+ *        counters and comparison results.
+ * @param ctx  QCM comparison context (NULL ignored).
+ */
 void vcu_qcm_compare_init(vcu_qcm_compare_ctx_t *ctx);
+/**
+ * @brief Compare the voltages of the battery packs (up to 6 CMU packs) and flag a spread above the
+ *        single worldwide threshold after debounce. The threshold is the same for all battery types.
+ * @param ctx  QCM comparison context (must be non-NULL).
+ * @param in  Pack voltages and validity (must be non-NULL).
+ * @param out  Comparison result and fault flags (must be non-NULL).
+ */
 void vcu_qcm_compare_step(vcu_qcm_compare_ctx_t *ctx,
                           const vcu_qcm_compare_in_t *in,
                           vcu_qcm_compare_out_t *out);
 
-/* Universal EBS-vs-motor speed cross-check */
+/**
+ * @brief Initialise the vehicle-speed cross-check context (motor-derived speed vs EBS speed).
+ * @param ctx  Speed cross-check context (NULL ignored).
+ */
 void vcu_spd_xchk_init(vcu_spd_xchk_ctx_t *ctx);
+/**
+ * @brief 10 ms cross-check of vehicle speed sources: prefers the EBS speed when healthy and compares
+ *        it with the motor-derived speed; reports disagreement after debounce.
+ * @param ctx  Speed cross-check context (must be non-NULL).
+ * @param in  Speed sources and freshness (must be non-NULL).
+ * @param out  Selected speed and plausibility flags (must be non-NULL).
+ */
 void vcu_spd_xchk_step_10ms(vcu_spd_xchk_ctx_t *ctx,
                             const vcu_spd_xchk_in_t *in,
                             vcu_spd_xchk_out_t *out);
 
-/* Per-port charge-gun adaptive detection (live EVCC SIF + CP + CC2 + GB/T -> F010 [4]/[5] fallback) */
+/**
+ * @brief 10 ms wrapper that feeds the configuration-selected charge-port standards and the received
+ *        charge-port frames into the charge-gun detector and returns its per-port result.
+ * @param in  Configuration and received frames (must be non-NULL).
+ * @param out  Charge-gun detection output (must be non-NULL).
+ */
 void vcu_adaptive_chg_gun_step_10ms(const vcu_adaptive_chg_in_t *in, ChgGun_Out *out);
 
+/**
+ * @brief Decode a per-motor MCU brand code from F010[15..18]: 0x00/0x01 = Grebo, 0x02 = Esprin
+ *        (legacy), any other code = UNKNOWN (that motor is isolated, never assumed to be Grebo).
+ * @param code  Raw brand code byte.
+ * @return MCU brand enumeration.
+ */
 vcu_mcu_brand_t vcu_f010_mcu_brand(uint8_t code);
 
 #endif /* VCU_ADAPTIVE_CFG_H */

@@ -18,21 +18,20 @@
  */
 #include "vcu_aux_chassis.h"
 
-#define VCU_APU_ON_KPA           (820.0f)
-#define VCU_APU_OFF_KPA          (950.0f)
-#define VCU_DCDC_NORM_V          (27.6f)
-#define VCU_DCDC_BOOST_V         (28.0f)
-#define VCU_LV_BOOST_THRESH_V    (24.5f)
-#define VCU_ECAS_LOCK_SPEED_KMH  (20.0f)
+#define VCU_APU_ON_KPA           (820.0f) /* Air compressor (APU) starts below this air pressure, kPa */
+#define VCU_APU_OFF_KPA          (950.0f) /* Air compressor (APU) stops at or above this air pressure, kPa */
+#define VCU_DCDC_NORM_V          (27.6f) /* DC/DC normal output setpoint, V */
+#define VCU_DCDC_BOOST_V         (28.0f) /* DC/DC boost output setpoint, V */
+#define VCU_LV_BOOST_THRESH_V    (24.5f) /* Low-voltage level below which DC/DC boost is requested, V */
+#define VCU_ECAS_LOCK_SPEED_KMH  (20.0f) /* ECAS level adjustment allowed only at or below this speed, km/h */
 
 static bool g_apu_latched = false;
 static bool g_uv_warn = false;
 static bool g_uv_severe = false;
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_aux_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-SAFE-005]
+ * @brief Reset the auxiliary/chassis module latches: air-compressor (APU) request off, 24 V
+ *        undervoltage warning and severe flags cleared.
  */
 void vcu_aux_init(void)
 {
@@ -42,11 +41,14 @@ void vcu_aux_init(void)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (50 ms auxiliary control loop) in vcu_aux_step_50ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-SAFE-005]
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 50 ms auxiliary step: un-maskable dual-circuit brake air-pressure guard (< VCU_AIR_BRAKE_MIN_KPA
+ *        or non-finite = critical), 24 V undervoltage warning (< 23.5 V, clear >= 24.0 V) and severe
+ *        (< 23.0 V, clear >= 23.5 V), DC/DC enable and boost to 28.0 V when LV < 24.5 V and boost is
+ *        allowed (HVIL closed, no isolation/BMS/DC-DC fault, SOC >= 15%), APU hysteresis (on < 820 kPa,
+ *        off >= 950 kPa), EHPS steering-pump speed map (1800 rpm below 5 km/h down to 1100 rpm above
+ *        40 km/h), EPB drive-away release and ECAS levelling allowed only at <= 20 km/h.
+ * @param in  Speed, air pressures, LV voltage, HV/HVIL/fault states (must be non-NULL).
+ * @param out  Auxiliary enable and status outputs (must be non-NULL).
  */
 void vcu_aux_step_50ms(const vcu_aux_in_t *in, vcu_aux_out_t *out)
 {

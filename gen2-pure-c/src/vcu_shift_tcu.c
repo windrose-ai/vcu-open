@@ -28,18 +28,17 @@
 #include "vcu_config.h"
 
 #define VCU_WHEEL_CIRC_M             (2.0f * 3.14159265f * VCU_TIRE_ROLL_RADIUS_M) /* v2026.12.31.11: 3.1101767 m, unified with 0.495 m tire radius */
-#define VCU_SYNC_RPM_TOLERANCE       (80.0f)
-#define VCU_SHIFT_RESTORE_MS         (100U)
+#define VCU_SYNC_RPM_TOLERANCE       (80.0f) /* Allowed motor speed error to finish speed sync, rpm */
+#define VCU_SHIFT_RESTORE_MS         (100U) /* Torque restore duration after gear engage, ms */
 
 static vcu_shift_ctx_t g_default_shift_ctx;
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_sync_motor_rpm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-006]
- * @param   veh_speed_kmh    Vehicle speed in km/h.
- * @param   target_2gear     Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute the motor speed that matches the vehicle speed in a target 2-speed gear:
+ *        wheel rpm = speed / wheel circumference, times the target gear ratio. Speed clamped to 0..120 km/h.
+ * @param veh_speed_kmh  Vehicle speed in km/h.
+ * @param target_2gear  Target gear (1 or 2).
+ * @return Synchronous motor speed in rpm.
  */
 static float calc_sync_motor_rpm(float veh_speed_kmh, uint8_t target_2gear)
 {
@@ -97,12 +96,10 @@ static void calc_slope_shift_speeds(float grade_pct, bool grade_valid,
 }
 
 /**
- * @brief   Execute sat_add_u16 operation within Logical Gear Selector (D/N/R) & 2-Speed TCU Shift Torque-Cut Coordinator.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-TRQ-006]
- * @param   a                Validated input/state parameter.
- * @param   b                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Add two 16-bit millisecond counters and saturate at 60000.
+ * @param a  First value.
+ * @param b  Second value.
+ * @return Saturated sum.
  */
 static uint16_t sat_add_u16(uint16_t a, uint16_t b)
 {
@@ -111,10 +108,8 @@ static uint16_t sat_add_u16(uint16_t a, uint16_t b)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_shift_ctx_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-TRQ-006]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Initialise a shift context: logical gear N, target 2-speed gear 1, idle phase, timers cleared.
+ * @param ctx  Shift context (NULL ignored).
  */
 void vcu_shift_ctx_init(vcu_shift_ctx_t *ctx)
 {
@@ -131,12 +126,12 @@ void vcu_shift_ctx_init(vcu_shift_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms shift state machine) in vcu_shift_ctx_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-TRQ-006]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms gear and shift logic: Ready drop returns to N at low speed; N/D/R requests are accepted
+ *        after the 200 ms hold and only when conditions allow (reports change-gear status); 2-speed TCU
+ *        shift coordination with slope-dependent shift speeds, torque cut during shift and restore.
+ * @param ctx  Shift context.
+ * @param in  Gear request, speed, brake, Ready, TCU feedback, grade.
+ * @param out  Logical gear, TCU target gear, phase, torque-cut request.
  */
 void vcu_shift_ctx_step_10ms(vcu_shift_ctx_t *ctx, const vcu_shift_in_t *in, vcu_shift_out_t *out)
 {
@@ -324,9 +319,7 @@ void vcu_shift_ctx_step_10ms(vcu_shift_ctx_t *ctx, const vcu_shift_in_t *in, vcu
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_shift_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-TRQ-006]
+ * @brief Initialise the default shift context.
  */
 void vcu_shift_init(void)
 {
@@ -334,11 +327,9 @@ void vcu_shift_init(void)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms shift state machine) in vcu_shift_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-TRQ-006]
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Run the 10 ms shift logic on the default shift context.
+ * @param in  Shift inputs.
+ * @param out  Shift outputs.
  */
 void vcu_shift_step_10ms(const vcu_shift_in_t *in, vcu_shift_out_t *out)
 {

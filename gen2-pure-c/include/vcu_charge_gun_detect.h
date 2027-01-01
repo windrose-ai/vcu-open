@@ -21,9 +21,9 @@ typedef unsigned long  ChgGun_U32;
 
 #define CHG_GUN_PORT_A        (0U)   /* charge port 1, left,  SInVC_Chg1_CC2 */
 #define CHG_GUN_PORT_B        (1U)   /* charge port 2, right, SInVC_Chg2_CC2 */
-#define CHG_GUN_NUM_PORTS     (2U)
+#define CHG_GUN_NUM_PORTS     (2U) /* Number of charge ports (left and right) */
 
-#define CHG_GUN_CAN_DLC       (8U)
+#define CHG_GUN_CAN_DLC       (8U) /* Classic CAN payload length in bytes used by charge-gun frames */
 #define CHG_GUN_ID_DISABLED   (0xFFFFFFFFUL)  /* calibration value: ID not configured */
 
 /* Gun / inlet types reported by the module. */
@@ -63,9 +63,9 @@ typedef enum
 
 /* Inlet standard from the existing VCU config words (0..3). */
 #define CHG_GUN_CFG_GBT   (0U)
-#define CHG_GUN_CFG_CCS1  (1U)
-#define CHG_GUN_CFG_CCS2  (2U)
-#define CHG_GUN_CFG_MCS   (3U)
+#define CHG_GUN_CFG_CCS1  (1U) /* Inlet standard config word 1: CCS1 */
+#define CHG_GUN_CFG_CCS2  (2U) /* Inlet standard config word 2: CCS2 */
+#define CHG_GUN_CFG_MCS   (3U) /* Inlet standard config word 3: MCS */
 
 /* Protocol family used for dual-gun compatibility. */
 typedef enum
@@ -183,10 +183,23 @@ typedef struct
 extern volatile ChgGun_Cal ChgGun_CalData;   /* calibration instance */
 extern ChgGun_Out ChgGun_Output;            /* latest result (measurement) */
 
+/**
+ * @brief Initialise the charge-gun detector for both ports with default calibration and cleared state.
+ */
 void ChgGun_Init(void);
+/**
+ * @brief 10 ms charge-gun detection for both ports and combined outputs (connected, standard,
+ *        conflict, drive inhibit).
+ * @param in  Inputs for both ports (must be non-NULL).
+ * @param out  Outputs (must be non-NULL).
+ */
 void ChgGun_Step10ms(const ChgGun_In *in, ChgGun_Out *out);
 
-/* Helpers for integration / display. */
+/**
+ * @brief Return a readable name string for a gun type (for diagnostics).
+ * @param type  Gun type.
+ * @return Constant string.
+ */
 const char *ChgGun_TypeName(ChgGun_U8 type);
 
 #endif /* VCU_CHARGE_GUN_DETECT_H */

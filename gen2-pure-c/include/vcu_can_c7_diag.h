@@ -93,19 +93,67 @@ typedef struct {
     bool                           key_on;
 } vcu_c7_diag_ctx_t;
 
+/**
+ * @brief Initialise the diagnostic/telemetry transmit module: clears counters, cycle timers and
+ *        rolling counters used by the periodic C7 diagnostic frames.
+ */
 void vcu_can_c7_diag_init(void);
+/**
+ * @brief 10 ms diagnostic transmit group: VCU_MCU, ETC1, EMRC1, plus the critical thermal frame on
+ *        its configured period (first call sends immediately).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_10ms(const vcu_c7_diag_ctx_t *ctx);
+/**
+ * @brief 20 ms diagnostic transmit group: 0x0CF00400 VCU_EEC1 and 0x18FF1D31 VCU_CAMF (classic, 8 bytes).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_20ms(const vcu_c7_diag_ctx_t *ctx);
+/**
+ * @brief 50 ms diagnostic transmit group: 0x0CFE6CEE VCU_TCO1 every 50 ms and 0x18FEDF00 VCU_EEC3
+ *        every 250 ms (5 x 50 ms divider).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_50ms(const vcu_c7_diag_ctx_t *ctx);
+/**
+ * @brief 100 ms diagnostic transmit group: CMU voltage/temperature/status, TGW1, TGW4, vehicle status,
+ *        CDCU frames, HSS1 and ETC7.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_100ms(const vcu_c7_diag_ctx_t *ctx);
+/**
+ * @brief 200 ms diagnostic transmit group: 0x18F01927 VCU_FaultAlarm, 0x18F01527 VCU_ExtremeValue1 and
+ *        0x18FF1827 VCU_FeedSETToTGW.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_200ms(const vcu_c7_diag_ctx_t *ctx);
+/**
+ * @brief 1000 ms diagnostic transmit group: 0x18FF5727 VCU_TGW2 and 0x18FF5827 VCU_TGW3 (LV SOC/SOH,
+ *        DC/DC status). LV SOH is reported 100 % when K30 > 1 V because no SOH sensor is decoded.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_1000ms(const vcu_c7_diag_ctx_t *ctx);
 
-/* Host-test observability: number of times each tiered frame was transmitted. */
+/**
+ * @brief Return how many critical-thermal fast frames (0x18FF5B27) have been transmitted since init.
+ * @return Transmit counter.
+ */
 uint32_t vcu_can_c7_diag_crit_therm_tx_count(void);
+/**
+ * @brief Return how many slow status frames (TGW5 group) have been transmitted since init.
+ * @return Transmit counter.
+ */
 uint32_t vcu_can_c7_diag_status_tx_count(void);
 
-/* Helper exposed for unit test verification */
+/**
+ * @brief Pack an unsigned raw value into a little-endian (Intel) bit field of a CAN payload.
+ *        Bits outside the buffer or beyond bit_len are not written.
+ * @param buf  Payload buffer.
+ * @param buf_len  Payload length in bytes.
+ * @param start_bit  Start bit index (LSB of the field).
+ * @param bit_len  Field length in bits.
+ * @param raw  Raw value to pack.
+ */
 void vcu_can_pack_le_bits(uint8_t *buf, uint16_t buf_len,
                           uint16_t start_bit, uint8_t bit_len, uint32_t raw);
 

@@ -68,7 +68,7 @@ def main():
     lines = [
         "# Windrose Gen 2 VCU — Bidirectional Requirements Traceability Matrix",
         "",
-        "- **Application Version**: `v2026.12.31.12`",
+        "- **Application Version**: `v2027.01.01.1`",
         "- **Generator**: `tools/gen_traceability.py` (automated AST/tag scan of `src/*.c`, `include/*.h`, `tests/*.c`)",
         f"- **Coverage**: **{covered} / {total} ({100.0 * covered / total:.1f}%)** bidirectional (Requirement -> Implementation -> Verification Test)",
         "",

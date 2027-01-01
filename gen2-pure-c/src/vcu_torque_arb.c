@@ -31,13 +31,13 @@
 #include "vcu_torque_arb.h"
 #include "vcu_adaptive_cfg.h"
 
-#define VCU_BRAKE_REGEN_DEADBAND_PCT   (2.0f)
-#define VCU_BRAKE_REGEN_FULL_PCT       (60.0f)
-#define VCU_MAX_SPD_DEFAULT_KMH        (89.0f)
-#define VCU_MAX_SPD_TAPER_BAND_KMH     (3.0f)
+#define VCU_BRAKE_REGEN_DEADBAND_PCT   (2.0f) /* Brake pedal below this percent produces no brake regen, % */
+#define VCU_BRAKE_REGEN_FULL_PCT       (60.0f) /* Brake pedal at or above this percent requests full brake regen, % */
+#define VCU_MAX_SPD_DEFAULT_KMH        (89.0f) /* Default vehicle speed limit used by torque arbitration, km/h */
+#define VCU_MAX_SPD_TAPER_BAND_KMH     (3.0f) /* Speed band below the limit over which drive torque is tapered, km/h */
 #define VCU_PWR_LIM_MIN_OMEGA_RAD_S    (1.6835f) /* ~3.0 km/h wheel omega floor */
-#define VCU_PWR_LIM_DISCHG_EFF         (0.92f)
-#define VCU_PWR_LIM_REGEN_EFF          (1.08f)
+#define VCU_PWR_LIM_DISCHG_EFF         (0.92f) /* Discharge efficiency used to convert battery discharge power limit to wheel torque */
+#define VCU_PWR_LIM_REGEN_EFF          (1.08f) /* Regen efficiency used to convert battery charge power limit to wheel torque */
 
 
 /* ===== Gen 1 V01.01.03L factory pedal x vehicle-speed maps (wheel Nm) =====
@@ -50,8 +50,8 @@
  *   R      = MCU1_4MapR_Torq_0722 (rtCP_pooled_O6kKDBrWHLwj), speed axis Veh_SpdR 0..60 km/h (13 points)
  * Gen 2 has only ECO and POWER modes; NORMAL is kept for reference/traceability. */
 #define G1_PEDAL_N (21U)
-#define G1_SPD_N   (26U)
-#define G1_RSPD_N  (13U)
+#define G1_SPD_N   (26U) /* Gen 1 drive map speed axis point count */
+#define G1_RSPD_N  (13U) /* Gen 1 reverse map speed axis point count */
 
 static const float k_g1_sport[546] = {
     0,900,2900,4900,6900,8900,10900,12900,14900,16900,18900,20900,22900,24900,26900,28900,30900,32900,34300,35000,35000,
@@ -184,11 +184,9 @@ static float gen1_interp_torque_map_2d(const float *tbl, uint32_t n_spd, float p
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in gen1_interp_regen_map_1d.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   spd_kmh          Vehicle speed in km/h.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Linearly interpolate the Gen 1 speed-dependent coast regen map (clamped at both ends).
+ * @param spd_kmh  Vehicle speed in km/h.
+ * @return Regen magnitude in wheel Nm.
  */
 static float gen1_interp_regen_map_1d(float spd_kmh)
 {
@@ -240,16 +238,15 @@ static float gen1_calc_full_pedal_envelope_nm(vcu_gear_t gear, vcu_drive_mode_t 
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_brake_pedal_regen_trq.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   brake_pedal_pct  Normalized percentage [0.0 .. 100.0] %.
- * @param   pedal_pct        Normalized percentage [0.0 .. 100.0] %.
- * @param   spd_kmh          Vehicle speed in km/h.
- * @param   gear             Validated input/state parameter.
- * @param   abs_active       Electrical current in Amperes (A).
- * @param   faded_out        Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute brake-pedal regen: 0 below the 2 % brake deadband, rising linearly to full at 60 %;
+ *        full regen follows the Gen 1 coast map; faded out at low speed; 0 when ABS is active or not in D.
+ * @param brake_pedal_pct  Brake pedal in %.
+ * @param pedal_pct  Accelerator pedal in %.
+ * @param spd_kmh  Vehicle speed in km/h.
+ * @param gear  Logical gear.
+ * @param abs_active  ABS active flag.
+ * @param faded_out  Set true if low-speed fade applied.
+ * @return Regen magnitude in wheel Nm.
  */
 static float calc_brake_pedal_regen_trq(float brake_pedal_pct, float pedal_pct,
                                         float spd_kmh, vcu_gear_t gear,
@@ -282,12 +279,11 @@ static float calc_brake_pedal_regen_trq(float brake_pedal_pct, float pedal_pct,
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_thermal_derate.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   temp_c           Temperature in degrees Celsius (degC).
- * @param   prof             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute a thermal derate factor 0..1 from temperature and profile (1 below derate start,
+ *        linear to 0 at cutoff).
+ * @param temp_c  Temperature in degC.
+ * @param prof  MCU profile.
+ * @return Factor 0..1.
  */
 static float calc_thermal_derate(float temp_c, const vcu_mcu_profile_t *prof)
 {
@@ -307,12 +303,10 @@ static float calc_thermal_derate(float temp_c, const vcu_mcu_profile_t *prof)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_pump_pwm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   temp_c           Temperature in degrees Celsius (degC).
- * @param   prof             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute cooling pump PWM (%) from temperature and profile.
+ * @param temp_c  Temperature in degC.
+ * @param prof  MCU profile.
+ * @return PWM %.
  */
 static uint8_t calc_pump_pwm(float temp_c, const vcu_mcu_profile_t *prof)
 {
@@ -334,11 +328,10 @@ static uint8_t calc_pump_pwm(float temp_c, const vcu_mcu_profile_t *prof)
 }
 
 /**
- * @brief   Execute approx_sin_grade operation within Level 1 Longitudinal Torque Arbitrator, S-Curve Limiter, Creep & Anti-Rollback.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   grade_pct        Normalized percentage [0.0 .. 100.0] %.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Approximate sin(theta) from grade in percent (100*tan(theta)) using a polynomial for
+ *        1/sqrt(1+g^2), error < 0.05 % for |grade| <= 30 %.
+ * @param grade_pct  Grade in %.
+ * @return sin(theta).
  */
 static float approx_sin_grade(float grade_pct)
 {
@@ -351,11 +344,10 @@ static float approx_sin_grade(float grade_pct)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_base_creep_cap_nm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   mass_kg          Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute the base creep/hill-hold torque cap from vehicle mass by interpolation between the
+ *        low, mid and high mass tiers.
+ * @param mass_kg  Vehicle mass in kg.
+ * @return Cap in wheel Nm.
  */
 static float calc_base_creep_cap_nm(float mass_kg)
 {
@@ -379,14 +371,14 @@ static float calc_base_creep_cap_nm(float mass_kg)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_dynamic_creep_cap_nm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   mass_kg          Validated input/state parameter.
- * @param   opposing_grade_pct Normalized percentage [0.0 .. 100.0] %.
- * @param   rollback_active  Electrical current in Amperes (A).
- * @param   tire_r           Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute the dynamic creep cap: base cap plus the grade-dependent holding torque
+ *        (mass * g * sin(theta) * tire radius), with extra authority on rollback; clamped to the
+ *        absolute creep maximum.
+ * @param mass_kg  Vehicle mass in kg.
+ * @param opposing_grade_pct  Opposing grade in %.
+ * @param rollback_active  Rollback detected.
+ * @param tire_r  Tire radius in m.
+ * @return Cap in wheel Nm.
  */
 static float calc_dynamic_creep_cap_nm(float mass_kg, float opposing_grade_pct, bool rollback_active, float tire_r)
 {
@@ -410,15 +402,14 @@ static float calc_dynamic_creep_cap_nm(float mass_kg, float opposing_grade_pct, 
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in update_grade_estimator.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   signed_spd_kmh   Vehicle speed in km/h.
- * @param   mass_kg          Validated input/state parameter.
- * @param   tire_r           Validated input/state parameter.
- * @param   dt_s             Control step period in seconds (nominally 0.010 s).
+ * @brief Estimate road grade from the difference between acceleration expected from wheel torque and
+ *        measured acceleration; frozen while brake or EPB holds the vehicle.
+ * @param ctx  Torque context.
+ * @param in  Torque inputs.
+ * @param signed_spd_kmh  Signed speed in km/h.
+ * @param mass_kg  Vehicle mass in kg.
+ * @param tire_r  Tire radius in m.
+ * @param dt_s  Step in s.
  */
 static void update_grade_estimator(vcu_torque_ctx_t *ctx, const vcu_torque_in_t *in,
                                    float signed_spd_kmh, float mass_kg, float tire_r, float dt_s)
@@ -462,15 +453,14 @@ static void update_grade_estimator(vcu_torque_ctx_t *ctx, const vcu_torque_in_t 
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_raw_regen_trq.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   paddle_level     Validated input/state parameter.
- * @param   pedal_pct        Normalized percentage [0.0 .. 100.0] %.
- * @param   speed_kmh        Vehicle speed in km/h.
- * @param   gear             Validated input/state parameter.
- * @param   faded            Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute coast regen from the regen paddle level and the Gen 1 speed-dependent coast map,
+ *        0 when the accelerator is pressed or not in D, linearly faded below 5 km/h.
+ * @param paddle_level  Regen paddle level.
+ * @param pedal_pct  Accelerator pedal %.
+ * @param speed_kmh  Speed km/h.
+ * @param gear  Logical gear.
+ * @param faded  Set true if faded.
+ * @return Regen magnitude in wheel Nm.
  */
 static float calc_raw_regen_trq(uint8_t paddle_level, float pedal_pct,
                                 float speed_kmh, vcu_gear_t gear, bool *faded)
@@ -499,10 +489,9 @@ static float calc_raw_regen_trq(uint8_t paddle_level, float pedal_pct,
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_torque_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Initialise the torque arbitration context: filters, previous outputs, creep and hill-hold
+ *        states, grade estimator.
+ * @param ctx  Torque context (NULL ignored).
  */
 void vcu_torque_init(vcu_torque_ctx_t *ctx)
 {
@@ -528,13 +517,14 @@ void vcu_torque_init(vcu_torque_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms closed-loop longitudinal torque control) in vcu_torque_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-TRQ-001] [REQ-TRQ-002] [REQ-TRQ-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   dt_s             Control step period in seconds (nominally 0.010 s).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms torque arbitration: ECO-only drive map from pedal and speed, reverse speed cap, creep
+ *        and hill-hold with mass/grade dependent cap, coast and brake regen with low-speed fade, SOC
+ *        and low-temperature regen inhibit (min cell < 5 degC, pending confirmation), speed limiter,
+ *        fault derate, and rate/jerk limited output torque.
+ * @param ctx  Torque context.
+ * @param in  Driver, vehicle and BMS inputs.
+ * @param dt_s  Step in s.
+ * @param out  Wheel torque request and limit flags.
  */
 void vcu_torque_step(vcu_torque_ctx_t *ctx, const vcu_torque_in_t *in,
                      float dt_s, vcu_torque_out_t *out)
@@ -996,6 +986,18 @@ void vcu_torque_step(vcu_torque_ctx_t *ctx, const vcu_torque_in_t *in,
                 out->bms_regen_limited = true;
             }
         }
+    }
+    /* v2027.01.01.1: low-temperature regen cut. Unsigned 华霆 requirement 2.3.2.4:
+     * regen is not allowed when the temperature is below 5 degC. Uses the decoded
+     * minimum cell temperature (bms_min_temp_c). Applied to the regen target before
+     * the existing VCU_REGEN_STEP_RATE limiter, so regen ramps to 0 instead of
+     * stepping. Not applied when the temperature has never been received or is not
+     * finite. 5 degC threshold pending Wen confirmation. */
+    out->cold_regen_inhibited = in->bms_min_cell_temp_valid &&
+                               vcu_is_finite_f32(in->bms_min_cell_temp_c) &&
+                               (in->bms_min_cell_temp_c < VCU_REGEN_COLD_CUT_BELOW_C);
+    if (out->cold_regen_inhibited) {
+        raw_regen = 0.0f;
     }
     out->regen_low_speed_faded = regen_faded;
 

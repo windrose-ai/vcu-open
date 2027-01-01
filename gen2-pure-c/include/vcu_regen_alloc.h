@@ -21,7 +21,7 @@
 #include "vcu_types.h"
 #include "vcu_mcu_ctrl.h"
 
-#define VCU_REGEN_MOT_SPD_LIMIT_RPM (300.0f)
+#define VCU_REGEN_MOT_SPD_LIMIT_RPM (300.0f) /* Minimum motor speed for regen allocation, rpm; below this the motor is excluded */
 
 typedef enum {
     VCU_REGEN_WHY_ALLOWED = 0U,
@@ -59,7 +59,19 @@ typedef struct {
     bool    reason_valid;
 } vcu_regen_alloc_ctx_t;
 
+/**
+ * @brief Clear the regen allocator context (previous per-motor regen and reasons).
+ * @param ctx  Context (NULL ignored).
+ */
 void vcu_regen_alloc_init(vcu_regen_alloc_ctx_t *ctx);
+/**
+ * @brief 10 ms regen allocation: computes allowed motors and caps, ramps the delivered wheel regen
+ *        toward the achievable request at VCU_REGEN_STEP_RATE, shares it in proportion to remaining
+ *        capacity, ramps each motor, and redistributes when a motor becomes disallowed.
+ * @param ctx  Context.
+ * @param in  Request, gear, shift status, speeds, limits.
+ * @param out  Per-motor regen (magnitude, wheel Nm) and delivered total.
+ */
 void vcu_regen_alloc_step(vcu_regen_alloc_ctx_t *ctx,
                           const vcu_regen_alloc_in_t *in,
                           vcu_regen_alloc_out_t *out);

@@ -56,25 +56,13 @@ void vcu_l2_mon_init(vcu_l2_mon_ctx_t *ctx)
 }
 
 /**
- * @brief   Execute one 10 ms EGAS Level 2 independent torque supervision cycle.
- * @details Evaluates 5 independent safety barriers in strict fail-safe order:
- *            0. NaN / Inf guard on Level 1 drive and regen torque outputs (Nm).
- *            1. Dual-channel accelerator pedal range & cross-channel diff check
- *               (debounced over VCU_L2_PEDAL_DEBOUNCE_MS to reject EMI glitches).
- *            2. Unconditional Brake-Override (BOA): cuts drive torque to 0 Nm when
- *               brake + accelerator are pressed or speed >= 5 km/h; permits only
- *               bounded hill-hold creep handover (<= 10,000 Nm wheel) below 5 km/h
- *               with accelerator released.
- *            3. HV / HVIL / charge-gun interlock, Neutral gear zero-torque lock,
- *               reverse/forward overspeed envelope, and absolute wheel torque bounds.
- *            4. Active-vs-healthy motor count proportional derating & 0-healthy cut.
- *            5. Single-cycle (10 ms) fail-safe arbitration to 0 Nm on any violation.
- *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-003] [REQ-SAFE-004]
- * @param   ctx  Persistent Level 2 monitor context (debounce timers, counters).
- * @param   in   Current 10 ms sensor, interlock, and Level 1 torque inputs.
- * @param   out  Arbitrated safe torque outputs (Nm) and violation bitmask.
+ * @brief 10 ms independent EGAS Level 2 torque monitor: NaN/Inf guard, independent pedal plausibility,
+ *        brake override, speed/gear/HV envelopes and torque limits; on violation cuts drive and regen
+ *        torque to 0 within the same 10 ms cycle.
+ * @param ctx  L2 context.
+ * @param in  L2 inputs (Level 1 outputs and vehicle state).
+ * @param out  Supervised torque outputs and violation flags.
  */
-/* [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-003] [REQ-SAFE-004] */
 void vcu_l2_mon_step_10ms(vcu_l2_mon_ctx_t *ctx,
                           const vcu_l2_mon_in_t *in,
                           vcu_l2_mon_out_t *out)

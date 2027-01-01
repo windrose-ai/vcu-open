@@ -18,10 +18,8 @@
 #include "vcu_sched.h"
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_sched_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-WDT-001]
- * @param   sched            Validated input/state parameter.
+ * @brief Initialise the scheduler: disabled, tick 0, all task counters cleared and callbacks NULL.
+ * @param sched  Scheduler (NULL ignored).
  */
 void vcu_sched_init(vcu_sched_t *sched)
 {
@@ -40,11 +38,9 @@ void vcu_sched_init(vcu_sched_t *sched)
 }
 
 /**
- * @brief   Execute vcu_sched_set_enable operation within Deterministic Fixed-Rate Cooperative Real-Time Task Scheduler.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-WDT-001]
- * @param   sched            Validated input/state parameter.
- * @param   enable           Validated input/state parameter.
+ * @brief Enable or disable task execution (the tick still advances on H1MS).
+ * @param sched  Scheduler (NULL ignored).
+ * @param enable  true to enable.
  */
 void vcu_sched_set_enable(vcu_sched_t *sched, bool enable)
 {
@@ -54,13 +50,11 @@ void vcu_sched_set_enable(vcu_sched_t *sched, bool enable)
 }
 
 /**
- * @brief   Execute vcu_sched_register operation within Deterministic Fixed-Rate Cooperative Real-Time Task Scheduler.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-WDT-001]
- * @param   sched            Validated input/state parameter.
- * @param   id               Validated input/state parameter.
- * @param   fn               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Register the callback of one task.
+ * @param sched  Scheduler.
+ * @param id  Task ID.
+ * @param fn  Callback.
+ * @return true if registered, false if sched is NULL or id is out of range.
  */
 bool vcu_sched_register(vcu_sched_t *sched, vcu_task_id_t id, vcu_task_fn_t fn)
 {
@@ -72,11 +66,10 @@ bool vcu_sched_register(vcu_sched_t *sched, vcu_task_id_t id, vcu_task_fn_t fn)
 }
 
 /**
- * @brief   Execute vcu_sched_dispatch operation within Deterministic Fixed-Rate Cooperative Real-Time Task Scheduler.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-WDT-001]
- * @param   sched            Validated input/state parameter.
- * @param   id               Validated input/state parameter.
+ * @brief Run one task: H1MS advances the millisecond tick; if enabled and not already running, marks
+ *        the task in progress, counts the run and calls its callback; a re-entrant call counts overrun.
+ * @param sched  Scheduler.
+ * @param id  Task ID.
  */
 void vcu_sched_dispatch(vcu_sched_t *sched, vcu_task_id_t id)
 {
@@ -102,11 +95,9 @@ void vcu_sched_dispatch(vcu_sched_t *sched, vcu_task_id_t id)
 }
 
 /**
- * @brief   Execute vcu_sched_get_ms operation within Deterministic Fixed-Rate Cooperative Real-Time Task Scheduler.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-WDT-001]
- * @param   sched            Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the scheduler millisecond tick.
+ * @param sched  Scheduler.
+ * @return Tick in ms, or 0 if sched is NULL.
  */
 uint32_t vcu_sched_get_ms(const vcu_sched_t *sched)
 {

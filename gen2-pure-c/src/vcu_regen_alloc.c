@@ -22,11 +22,10 @@
 #include <string.h>
 
 /**
- * @brief   Execute shift_blocks_regen operation within Per-Motor Regenerative Braking Allocator & 2-Speed Shift Continuity Controller.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-TRQ-002]
- * @param   shift_status     Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether a TCU shift status (1..4) means a shift is in progress, which blocks regen on
+ *        that 2-speed motor.
+ * @param shift_status  TCU shift status.
+ * @return true if shifting.
  */
 static bool shift_blocks_regen(uint8_t shift_status)
 {
@@ -35,12 +34,11 @@ static bool shift_blocks_regen(uint8_t shift_status)
 }
 
 /**
- * @brief   Execute motor_reason operation within Per-Motor Regenerative Braking Allocator & 2-Speed Shift Continuity Controller.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-TRQ-002]
- * @param   i                Validated input/state parameter.
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Decide whether one motor may take regen and why not: unavailable/inactive, speed below
+ *        300 rpm, 2-speed motor (MCU1/TCU1, MCU4/TCU2) not in gear 2, or shifting.
+ * @param i  Motor index.
+ * @param in  Allocator inputs.
+ * @return Reason code (VCU_REGEN_WHY_*).
  */
 static uint8_t motor_reason(uint32_t i, const vcu_regen_alloc_in_t *in)
 {
@@ -74,10 +72,8 @@ static uint8_t motor_reason(uint32_t i, const vcu_regen_alloc_in_t *in)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_regen_alloc_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-TRQ-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Clear the regen allocator context (previous per-motor regen and reasons).
+ * @param ctx  Context (NULL ignored).
  */
 void vcu_regen_alloc_init(vcu_regen_alloc_ctx_t *ctx)
 {
@@ -87,12 +83,12 @@ void vcu_regen_alloc_init(vcu_regen_alloc_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms closed-loop allocation) in vcu_regen_alloc_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-TRQ-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms regen allocation: computes allowed motors and caps, ramps the delivered wheel regen
+ *        toward the achievable request at VCU_REGEN_STEP_RATE, shares it in proportion to remaining
+ *        capacity, ramps each motor, and redistributes when a motor becomes disallowed.
+ * @param ctx  Context.
+ * @param in  Request, gear, shift status, speeds, limits.
+ * @param out  Per-motor regen (magnitude, wheel Nm) and delivered total.
  */
 void vcu_regen_alloc_step(vcu_regen_alloc_ctx_t *ctx,
                           const vcu_regen_alloc_in_t *in,

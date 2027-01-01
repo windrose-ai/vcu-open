@@ -125,6 +125,13 @@ static const vcu_truck_fixture_t g_ep1_3_fixture = {
  * Accessors & F010 20-Byte Gen 1-Compatible Codec
  * ========================================================================== */
 
+/**
+ * @brief Return the regional speed-limit profile (legal max speed, limiter mandate) for F010[8] AreaType.
+ *        An out-of-range area falls back to the GB (China) profile. AreaType only selects the legal
+ *        speed limit; it never forks control, CAN, torque or regen behaviour (one worldwide image).
+ * @param area  Decoded F010[8] area type.
+ * @return Pointer to the static profile entry (never NULL).
+ */
 const vcu_area_profile_t *vcu_adaptive_get_area_profile(vcu_f010_area_type_t area)
 {
     if ((uint32_t)area < (uint32_t)VCU_AREA_COUNT) {
@@ -134,11 +141,10 @@ const vcu_area_profile_t *vcu_adaptive_get_area_profile(vcu_f010_area_type_t are
 }
 
 /**
- * @brief   Execute vcu_f010_tire_radius_m operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   tire_enum        Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Convert the F010[11] tire-radius enumeration to the rolling radius in metres.
+ *        Unknown enumeration values return the 0.495 m default (3.110 m circumference).
+ * @param tire_enum  F010[11] tire radius code.
+ * @return Rolling radius in m.
  */
 float vcu_f010_tire_radius_m(uint8_t tire_enum)
 {
@@ -152,14 +158,14 @@ float vcu_f010_tire_radius_m(uint8_t tire_enum)
 }
 
 /**
- * @brief   Execute vcu_f010_motor_active_mask operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   f010_mot_type    Validated input/state parameter.
- * @param   cal_override     Validated input/state parameter.
- * @param   out_eff_mot_type Validated input/state parameter.
- * @param   out_motor_count  Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Derive the active-motor bitmask (bit0=MCU1 .. bit3=MCU4) from F010[1] MotType.
+ *        Gen 1 rule: the calibration override applies only when > 0. MotType 2 = M3+M4, 3 = M1+M2+M4,
+ *        another 2-motor code = M1+M4, otherwise all four motors.
+ * @param f010_mot_type  F010[1] motor-type code.
+ * @param cal_override  Calibration override MotType (0 = not used).
+ * @param out_eff_mot_type  Optional output: effective MotType used (may be NULL).
+ * @param out_motor_count  Optional output: number of active motors (may be NULL).
+ * @return Active motor bitmask, bits 0..3.
  */
 uint8_t vcu_f010_motor_active_mask(uint8_t f010_mot_type, uint8_t cal_override,
                                    uint8_t *out_eff_mot_type, uint8_t *out_motor_count)
@@ -199,11 +205,9 @@ uint8_t vcu_f010_motor_active_mask(uint8_t f010_mot_type, uint8_t cal_override,
 }
 
 /**
- * @brief   Execute vcu_motor_mask_popcount operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   mask             Bitmask specifying active motors or fault flags.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Count the active motors in a motor bitmask (bits 0..3 only).
+ * @param mask  Motor bitmask, bit0=MCU1 .. bit3=MCU4.
+ * @return Number of set bits, 0..4.
  */
 uint8_t vcu_motor_mask_popcount(uint8_t mask)
 {
@@ -219,11 +223,10 @@ uint8_t vcu_motor_mask_popcount(uint8_t mask)
 }
 
 /**
- * @brief   Execute vcu_adaptive_apply_motor_mask operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   cfg              Validated input/state parameter.
- * @param   override_mask    Bitmask specifying active motors or fault flags.
+ * @brief Apply a motor-mask override (e.g. from NVM or UDS) to a decoded F010 configuration and
+ *        recompute the active motor count. A zero override leaves the configuration unchanged.
+ * @param cfg  Decoded F010 configuration to update (NULL ignored).
+ * @param override_mask  Motor bitmask to apply, bits 0..3 (0 = no override).
  */
 void vcu_adaptive_apply_motor_mask(vcu_f010_cfg_t *cfg, uint8_t override_mask)
 {
@@ -240,11 +243,11 @@ void vcu_adaptive_apply_motor_mask(vcu_f010_cfg_t *cfg, uint8_t override_mask)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_adaptive_decode_f010.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-NVM-002]
- * @param   f010             Validated input/state parameter.
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Decode the 20-byte EOL configuration word F010 into typed fields: battery type, motor type,
+ *        charge-port standards, area type, tire radius, and per-motor MCU brand codes F010[15..18].
+ *        Legal max speed and limiter mandate come only from F010[8] AreaType.
+ * @param f010  Raw 20-byte F010 payload.
+ * @param out  Decoded configuration output (NULL ignored).
  */
 void vcu_adaptive_decode_f010(const uint8_t f010[VCU_NVM_F010_LEN], vcu_f010_cfg_t *out)
 {
@@ -317,11 +320,10 @@ void vcu_adaptive_decode_f010(const uint8_t f010[VCU_NVM_F010_LEN], vcu_f010_cfg
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_adaptive_encode_f010.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-NVM-002]
- * @param   cfg              Validated input/state parameter.
- * @param   f010             Validated input/state parameter.
+ * @brief Encode a typed F010 configuration back into the 20-byte raw F010 payload (inverse of
+ *        vcu_adaptive_decode_f010), used before storing F010 to EEPROM.
+ * @param cfg  Typed configuration input (NULL ignored).
+ * @param f010  20-byte output buffer (NULL ignored).
  */
 void vcu_adaptive_encode_f010(const vcu_f010_cfg_t *cfg, uint8_t f010[VCU_NVM_F010_LEN])
 {
@@ -351,10 +353,8 @@ void vcu_adaptive_encode_f010(const vcu_f010_cfg_t *cfg, uint8_t f010[VCU_NVM_F0
 }
 
 /**
- * @brief   Execute vcu_adaptive_get_grebo_world_params operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the worldwide Grebo parameter set shared by all markets.
+ * @return Pointer to the static parameter structure (never NULL).
  */
 const vcu_grebo_world_params_t *vcu_adaptive_get_grebo_world_params(void)
 {
@@ -362,11 +362,9 @@ const vcu_grebo_world_params_t *vcu_adaptive_get_grebo_world_params(void)
 }
 
 /**
- * @brief   Execute vcu_adaptive_get_chg_port_map operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   port_idx         Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the CAN controller / ID mapping of one charge port.
+ * @param port_idx  Charge port index (0 = port A, 1 = port B).
+ * @return Pointer to the port map, or NULL if port_idx is out of range.
  */
 const vcu_chg_port_can_map_t *vcu_adaptive_get_chg_port_map(uint8_t port_idx)
 {
@@ -377,10 +375,8 @@ const vcu_chg_port_can_map_t *vcu_adaptive_get_chg_port_map(uint8_t port_idx)
 }
 
 /**
- * @brief   Execute vcu_adaptive_get_ep1_3_fixture operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the reference truck fixture record (EP1-3 configuration) used by tests and checks.
+ * @return Pointer to the static fixture (never NULL).
  */
 const vcu_truck_fixture_t *vcu_adaptive_get_ep1_3_fixture(void)
 {
@@ -391,6 +387,11 @@ const vcu_truck_fixture_t *vcu_adaptive_get_ep1_3_fixture(void)
  * Grebo-Only Safe Startup Gate (Supplier Auto-Detect Retired — Inert Stub)
  * ========================================================================== */
 
+/**
+ * @brief Initialise the MCU supplier-detection context to its safe startup state (no supplier
+ *        confirmed yet, torque inhibited until a Grebo MCU reports online/ready).
+ * @param ctx  Supplier-detection context (NULL ignored).
+ */
 void vcu_supp_detect_init(vcu_supp_detect_ctx_t *ctx)
 {
     if (ctx == NULL) { return; }
@@ -399,10 +400,9 @@ void vcu_supp_detect_init(vcu_supp_detect_ctx_t *ctx)
 }
 
 /**
- * @brief   Execute vcu_supp_detect_seed_grebo operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Seed the supplier-detection context with the Grebo identity, used when the configuration
+ *        already declares Grebo MCUs.
+ * @param ctx  Supplier-detection context (NULL ignored).
  */
 void vcu_supp_detect_seed_grebo(vcu_supp_detect_ctx_t *ctx)
 {
@@ -412,12 +412,11 @@ void vcu_supp_detect_seed_grebo(vcu_supp_detect_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (Init + 10 ms runtime plausibility checks) in vcu_supp_detect_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-NVM-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms step of MCU supplier detection: evaluates observed MCU identity against the configured
+ *        brand and keeps torque inhibited while the supplier is unknown, conflicting or not ready.
+ * @param ctx  Supplier-detection context (must be non-NULL).
+ * @param in  Current-cycle observations (must be non-NULL).
+ * @param out  Detection result including torque_inhibit (must be non-NULL).
  */
 void vcu_supp_detect_step_10ms(vcu_supp_detect_ctx_t *ctx,
                                const vcu_supp_detect_in_t *in,
@@ -457,6 +456,11 @@ void vcu_supp_detect_step_10ms(vcu_supp_detect_ctx_t *ctx,
  * Single Global QCM_BatCompareV (All Battery Types — ONE Calibration Value)
  * ========================================================================== */
 
+/**
+ * @brief Initialise the battery-pack voltage-spread (QCM) comparison context: clears debounce
+ *        counters and comparison results.
+ * @param ctx  QCM comparison context (NULL ignored).
+ */
 void vcu_qcm_compare_init(vcu_qcm_compare_ctx_t *ctx)
 {
     if (ctx == NULL) { return; }
@@ -465,12 +469,11 @@ void vcu_qcm_compare_init(vcu_qcm_compare_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (Init + 10 ms runtime plausibility checks) in vcu_qcm_compare_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-NVM-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief Compare the voltages of the battery packs (up to 6 CMU packs) and flag a spread above the
+ *        single worldwide threshold after debounce. The threshold is the same for all battery types.
+ * @param ctx  QCM comparison context (must be non-NULL).
+ * @param in  Pack voltages and validity (must be non-NULL).
+ * @param out  Comparison result and fault flags (must be non-NULL).
  */
 void vcu_qcm_compare_step(vcu_qcm_compare_ctx_t *ctx,
                           const vcu_qcm_compare_in_t *in,
@@ -522,6 +525,10 @@ void vcu_qcm_compare_step(vcu_qcm_compare_ctx_t *ctx,
  * Universal EBS-vs-Motor Vehicle Speed Cross-Check (All Markets)
  * ========================================================================== */
 
+/**
+ * @brief Initialise the vehicle-speed cross-check context (motor-derived speed vs EBS speed).
+ * @param ctx  Speed cross-check context (NULL ignored).
+ */
 void vcu_spd_xchk_init(vcu_spd_xchk_ctx_t *ctx)
 {
     if (ctx == NULL) { return; }
@@ -530,12 +537,11 @@ void vcu_spd_xchk_init(vcu_spd_xchk_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (Init + 10 ms runtime plausibility checks) in vcu_spd_xchk_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-NVM-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms cross-check of vehicle speed sources: prefers the EBS speed when healthy and compares
+ *        it with the motor-derived speed; reports disagreement after debounce.
+ * @param ctx  Speed cross-check context (must be non-NULL).
+ * @param in  Speed sources and freshness (must be non-NULL).
+ * @param out  Selected speed and plausibility flags (must be non-NULL).
  */
 void vcu_spd_xchk_step_10ms(vcu_spd_xchk_ctx_t *ctx,
                             const vcu_spd_xchk_in_t *in,
@@ -593,6 +599,12 @@ void vcu_spd_xchk_step_10ms(vcu_spd_xchk_ctx_t *ctx,
  * Per-Port Charge-Gun Adaptive Detection (F010 [4] LCC2Type / [5] RCC2Type fallback)
  * ========================================================================== */
 
+/**
+ * @brief Map a charge-port standard code from the F010 configuration word to the charge-gun type
+ *        enumeration used by the charge-gun detector.
+ * @param cfg_std  Configuration code of the charge-port standard.
+ * @return Corresponding charge-gun type.
+ */
 static ChgGun_Type cfg_word_to_gun_type(uint8_t cfg_std)
 {
     switch (cfg_std) {
@@ -605,11 +617,10 @@ static ChgGun_Type cfg_word_to_gun_type(uint8_t cfg_std)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (Init + 10 ms runtime plausibility checks) in vcu_adaptive_chg_gun_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-NVM-002]
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms wrapper that feeds the configuration-selected charge-port standards and the received
+ *        charge-port frames into the charge-gun detector and returns its per-port result.
+ * @param in  Configuration and received frames (must be non-NULL).
+ * @param out  Charge-gun detection output (must be non-NULL).
  */
 void vcu_adaptive_chg_gun_step_10ms(const vcu_adaptive_chg_in_t *in, ChgGun_Out *out)
 {
@@ -687,11 +698,10 @@ void vcu_adaptive_chg_gun_step_10ms(const vcu_adaptive_chg_in_t *in, ChgGun_Out 
 }
 
 /**
- * @brief   Execute vcu_f010_mcu_brand operation within Global F010 Vehicle Configuration Decoder, Speed Cross-Check & Supplier Detection.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-002]
- * @param   code             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Decode a per-motor MCU brand code from F010[15..18]: 0x00/0x01 = Grebo, 0x02 = Esprin
+ *        (legacy), any other code = UNKNOWN (that motor is isolated, never assumed to be Grebo).
+ * @param code  Raw brand code byte.
+ * @return MCU brand enumeration.
  */
 vcu_mcu_brand_t vcu_f010_mcu_brand(uint8_t code)
 {

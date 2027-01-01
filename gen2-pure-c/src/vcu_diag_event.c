@@ -21,9 +21,7 @@ static vcu_diag_event_log_t g_log;
 static uint32_t g_stamp_ms;
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_diag_event_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-DIAG-004]
+ * @brief Clear the diagnostic event ring buffer, counters and timestamp.
  */
 void vcu_diag_event_init(void)
 {
@@ -32,13 +30,12 @@ void vcu_diag_event_init(void)
 }
 
 /**
- * @brief   Execute vcu_diag_event_log operation within Fixed-Size Diagnostic Event Ring Buffer (Rollback, Hill-Hold, Fault Trace).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @param   kind             Validated input/state parameter.
- * @param   sid_or_motor     Validated input/state parameter.
- * @param   nrc_or_code      Validated input/state parameter.
- * @param   detail           Validated input/state parameter.
+ * @brief Append one event to the fixed ring buffer (overwrites the oldest when full). The timestamp
+ *        advances 10 ms per logged event. Failure-type events also increment the failure counter.
+ * @param kind  Event kind.
+ * @param sid_or_motor  Service ID or motor index.
+ * @param nrc_or_code  NRC or event code.
+ * @param detail  Extra detail value.
  */
 void vcu_diag_event_log(vcu_diag_event_kind_t kind, uint16_t sid_or_motor,
                         uint16_t nrc_or_code, uint32_t detail)
@@ -66,10 +63,8 @@ void vcu_diag_event_log(vcu_diag_event_kind_t kind, uint16_t sid_or_motor,
 }
 
 /**
- * @brief   Execute vcu_diag_event_get_log operation within Fixed-Size Diagnostic Event Ring Buffer (Rollback, Hill-Hold, Fault Trace).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the diagnostic event log (ring, head, counts).
+ * @return Pointer to the log (never NULL).
  */
 const vcu_diag_event_log_t *vcu_diag_event_get_log(void)
 {
@@ -77,10 +72,8 @@ const vcu_diag_event_log_t *vcu_diag_event_get_log(void)
 }
 
 /**
- * @brief   Execute vcu_diag_event_fail_count operation within Fixed-Size Diagnostic Event Ring Buffer (Rollback, Hill-Hold, Fault Trace).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-004]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the number of failure-type events logged since init.
+ * @return Failure event count.
  */
 uint32_t vcu_diag_event_fail_count(void)
 {

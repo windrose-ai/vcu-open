@@ -20,12 +20,10 @@
 #include "vcu_safety_mon.h"
 
 /**
- * @brief   Execute sat_add_u16 operation within EGAS Level 1 Functional Safety Monitor (Pedal, BOA, HVIL, Air-Brake, CAN WDT).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-005] [REQ-SAFE-006]
- * @param   a                Validated input/state parameter.
- * @param   b                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Add two 16-bit millisecond counters and saturate at 65535.
+ * @param a  First value.
+ * @param b  Second value.
+ * @return Saturated sum.
  */
 static uint16_t sat_add_u16(uint16_t a, uint16_t b)
 {
@@ -34,11 +32,9 @@ static uint16_t sat_add_u16(uint16_t a, uint16_t b)
 }
 
 /**
- * @brief   Execute raise_fault_level operation within EGAS Level 1 Functional Safety Monitor (Pedal, BOA, HVIL, Air-Brake, CAN WDT).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-005] [REQ-SAFE-006]
- * @param   cur              Validated input/state parameter.
- * @param   req              Validated input/state parameter.
+ * @brief Raise the fault level to the requested level if it is more severe (never lowers it).
+ * @param cur  Current fault level.
+ * @param req  Requested fault level.
  */
 static void raise_fault_level(vcu_fault_level_t *cur, vcu_fault_level_t req)
 {
@@ -48,10 +44,9 @@ static void raise_fault_level(vcu_fault_level_t *cur, vcu_fault_level_t req)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_safety_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-005] [REQ-SAFE-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
+ * @brief Initialise the Level 1 safety state: debounce timers cleared, BOA and pedal fault not latched,
+ *        applied derate factor 1.0.
+ * @param st  Safety state (NULL ignored).
  */
 void vcu_safety_init(vcu_safety_state_t *st)
 {
@@ -70,13 +65,15 @@ void vcu_safety_init(vcu_safety_state_t *st)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms deterministic supervision) in vcu_safety_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-SAFE-001] [REQ-SAFE-002] [REQ-SAFE-005] [REQ-SAFE-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   dt_ms            Control step period in milliseconds (nominally 10 ms).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms Level 1 safety monitor: dual pedal range and plausibility (both failed or mismatch for
+ *        the debounce time = L4, single channel = L3), brake override accelerator latch, CAN timeout
+ *        watchdogs (BMS/MCU/EBS = L4, TCU = L3), HVIL open / isolation L3 / BMS critical = L5, low
+ *        brake air pressure = L4, MCU over-temperature; maps the fault level to derate factor and
+ *        force-zero, and rate-limits the applied derate (down 1.5/s, up 0.5/s).
+ * @param st  Safety state.
+ * @param in  Safety inputs.
+ * @param dt_ms  Step in ms.
+ * @param out  Validated pedal, fault level, derate and flags.
  */
 void vcu_safety_step(vcu_safety_state_t *st, const vcu_safety_in_t *in,
                      uint16_t dt_ms, vcu_safety_out_t *out)

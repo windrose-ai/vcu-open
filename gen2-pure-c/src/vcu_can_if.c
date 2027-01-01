@@ -31,21 +31,17 @@ static vcu_can_ctrl_state_t g_can_state[VCU_CAN_CTRL_COUNT];
 #ifndef VCU_TARGET_TC297B_BSW
 static vcu_can_tx_hook_fn g_tx_hook = NULL;
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_set_tx_hook.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   hook             Validated input/state parameter.
+ * @brief Register a callback invoked for every transmitted frame (used by passthrough and tests).
+ * @param hook  Callback function, or NULL to remove.
  */
 void vcu_can_if_set_tx_hook(vcu_can_tx_hook_fn hook) { g_tx_hook = hook; }
 #endif
 static bool                 g_can_tx_busy[VCU_CAN_CTRL_COUNT];
 
 /**
- * @brief   Execute vcu_canfd_len_to_dlc operation within Hardware-Agnostic Multi-Bus CAN / CAN-FD Abstraction & Bus-Off Monitor.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003]
- * @param   len              Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Convert a CAN-FD payload length in bytes (0..64) to the ISO 11898-1 DLC code (0..15).
+ * @param len  Payload length in bytes.
+ * @return DLC code.
  */
 uint8_t vcu_canfd_len_to_dlc(uint8_t len)
 {
@@ -60,9 +56,7 @@ uint8_t vcu_canfd_len_to_dlc(uint8_t len)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_can_if_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-DIAG-003]
+ * @brief Initialise all CAN controller states, RX/TX rings, counters and bus-off state.
  */
 void vcu_can_if_init(void)
 {
@@ -71,12 +65,12 @@ void vcu_can_if_init(void)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_tx.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   frame            CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Queue or transmit one frame on a controller. On the TC297B target, CAN-FD frames are sent
+ *        through the BSW with the correct DLC code and bit-rate switch; returns false when the BSW TX
+ *        queue is full so callers can retry (bridge backpressure). Records the frame for inspection.
+ * @param ctrl  CAN controller.
+ * @param frame  Frame to transmit.
+ * @return true if accepted.
  */
 bool vcu_can_if_tx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 {
@@ -151,13 +145,11 @@ bool vcu_can_if_tx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_if_rx_read.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   id               Validated input/state parameter.
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Read the latest received frame with a given ID on a controller.
+ * @param ctrl  CAN controller.
+ * @param id  CAN ID.
+ * @param out  Frame output.
+ * @return true if a frame was found.
  */
 bool vcu_can_if_rx_read(vcu_can_ctrl_t ctrl, uint32_t id, vcu_can_frame_t *out)
 {
@@ -177,12 +169,10 @@ bool vcu_can_if_rx_read(vcu_can_ctrl_t ctrl, uint32_t id, vcu_can_frame_t *out)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_if_rx_pop_any.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Pop the oldest received frame from a controller's RX ring.
+ * @param ctrl  CAN controller.
+ * @param out  Frame output.
+ * @return true if a frame was returned.
  */
 bool vcu_can_if_rx_pop_any(vcu_can_ctrl_t ctrl, vcu_can_frame_t *out)
 {
@@ -202,12 +192,10 @@ bool vcu_can_if_rx_pop_any(vcu_can_ctrl_t ctrl, vcu_can_frame_t *out)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_tx_pop_any.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Pop the oldest frame from a controller's TX record ring.
+ * @param ctrl  CAN controller.
+ * @param out  Frame output.
+ * @return true if a frame was returned.
  */
 bool vcu_can_if_tx_pop_any(vcu_can_ctrl_t ctrl, vcu_can_frame_t *out)
 {
@@ -226,9 +214,8 @@ bool vcu_can_if_tx_pop_any(vcu_can_ctrl_t ctrl, vcu_can_frame_t *out)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (1 ms RX/TX drain + 10 ms bus-off supervision) in vcu_can_if_step_10ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-DIAG-003]
+ * @brief 10 ms CAN service: bus-off recovery timing (fast retries, then slow retry) and controller
+ *        housekeeping.
  */
 void vcu_can_if_step_10ms(void)
 {
@@ -262,12 +249,11 @@ void vcu_can_if_step_10ms(void)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_if_rx_push.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   frame            CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Push a received frame into a controller's RX ring (called by BSW receive or host simulation);
+ *        drops the frame and counts an overflow when the ring is full.
+ * @param ctrl  CAN controller.
+ * @param frame  Received frame.
+ * @return true if stored.
  */
 bool vcu_can_if_rx_push(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 {
@@ -291,13 +277,11 @@ bool vcu_can_if_rx_push(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_tx_peek_last.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   id               Validated input/state parameter.
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the most recently transmitted frame with a given ID on a controller.
+ * @param ctrl  CAN controller.
+ * @param id  CAN ID.
+ * @param out  Frame output.
+ * @return true if found.
  */
 bool vcu_can_if_tx_peek_last(vcu_can_ctrl_t ctrl, uint32_t id, vcu_can_frame_t *out)
 {
@@ -315,11 +299,9 @@ bool vcu_can_if_tx_peek_last(vcu_can_ctrl_t ctrl, uint32_t id, vcu_can_frame_t *
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_get_tx_count.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the number of frames transmitted on a controller.
+ * @param ctrl  CAN controller.
+ * @return Transmit counter.
  */
 uint32_t vcu_can_if_get_tx_count(vcu_can_ctrl_t ctrl)
 {
@@ -330,11 +312,9 @@ uint32_t vcu_can_if_get_tx_count(vcu_can_ctrl_t ctrl)
 }
 
 /**
- * @brief   Execute vcu_can_if_set_busoff operation within Hardware-Agnostic Multi-Bus CAN / CAN-FD Abstraction & Bus-Off Monitor.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   bus_off          Validated input/state parameter.
+ * @brief Set or clear the bus-off state of a controller.
+ * @param ctrl  CAN controller.
+ * @param busoff  true = bus-off.
  */
 void vcu_can_if_set_busoff(vcu_can_ctrl_t ctrl, bool bus_off)
 {
@@ -347,11 +327,9 @@ void vcu_can_if_set_busoff(vcu_can_ctrl_t ctrl, bool bus_off)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_if_set_tx_busy.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctrl             Target CAN bus controller index (Ch0..Ch6).
- * @param   busy             Validated input/state parameter.
+ * @brief Set or clear the TX-busy (backpressure) state of a controller.
+ * @param ctrl  CAN controller.
+ * @param busy  true = TX queue busy.
  */
 void vcu_can_if_set_tx_busy(vcu_can_ctrl_t ctrl, bool busy)
 {
@@ -361,12 +339,9 @@ void vcu_can_if_set_tx_busy(vcu_can_ctrl_t ctrl, bool busy)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_pack_u16_le.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   buf              Byte buffer pointer (bounds-checked against length).
- * @param   byte_offset      Validated input/state parameter.
- * @param   val              Validated input/state parameter.
+ * @brief Write a 16-bit value little-endian into two bytes.
+ * @param dst  Destination of at least 2 bytes.
+ * @param val  Value.
  */
 void vcu_can_pack_u16_le(uint8_t *buf, uint8_t byte_offset, uint16_t val)
 {
@@ -378,12 +353,9 @@ void vcu_can_pack_u16_le(uint8_t *buf, uint8_t byte_offset, uint16_t val)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_unpack_u16_le.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003]
- * @param   buf              Byte buffer pointer (bounds-checked against length).
- * @param   byte_offset      Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Read a little-endian 16-bit value from two bytes.
+ * @param src  Source of at least 2 bytes.
+ * @return Value.
  */
 uint16_t vcu_can_unpack_u16_le(const uint8_t *buf, uint8_t byte_offset)
 {
@@ -394,13 +366,10 @@ uint16_t vcu_can_unpack_u16_le(const uint8_t *buf, uint8_t byte_offset)
 }
 
 /**
- * @brief   Verify data integrity, checksum, or physical plausibility condition in vcu_can_xor_checksum.
- * @details Fails closed (returns false / fault flag) on any integrity, bounds, or consistency violation.
- *          Traceability: [REQ-DIAG-003]
- * @param   buf              Byte buffer pointer (bounds-checked against length).
- * @param   start_byte       Validated input/state parameter.
- * @param   end_byte         Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute the XOR checksum over a byte range.
+ * @param data  Bytes.
+ * @param len  Number of bytes.
+ * @return XOR of all bytes.
  */
 uint8_t vcu_can_xor_checksum(const uint8_t *buf, uint8_t start_byte, uint8_t end_byte)
 {

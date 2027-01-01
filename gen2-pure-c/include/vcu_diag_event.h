@@ -12,7 +12,7 @@
 
 #include "vcu_types.h"
 
-#define VCU_DIAG_EVENT_CAP (64U)
+#define VCU_DIAG_EVENT_CAP (64U) /* Diagnostic event ring capacity, events */
 
 typedef enum {
     VCU_DEVT_NONE = 0U,
@@ -47,10 +47,29 @@ typedef struct {
     uint32_t fail_logged;
 } vcu_diag_event_log_t;
 
+/**
+ * @brief Clear the diagnostic event ring buffer, counters and timestamp.
+ */
 void vcu_diag_event_init(void);
+/**
+ * @brief Append one event to the fixed ring buffer (overwrites the oldest when full). The timestamp
+ *        advances 10 ms per logged event. Failure-type events also increment the failure counter.
+ * @param kind  Event kind.
+ * @param sid_or_motor  Service ID or motor index.
+ * @param nrc_or_code  NRC or event code.
+ * @param detail  Extra detail value.
+ */
 void vcu_diag_event_log(vcu_diag_event_kind_t kind, uint16_t sid_or_motor,
                         uint16_t nrc_or_code, uint32_t detail);
+/**
+ * @brief Return the diagnostic event log (ring, head, counts).
+ * @return Pointer to the log (never NULL).
+ */
 const vcu_diag_event_log_t *vcu_diag_event_get_log(void);
+/**
+ * @brief Return the number of failure-type events logged since init.
+ * @return Failure event count.
+ */
 uint32_t vcu_diag_event_fail_count(void);
 
 #endif /* VCU_DIAG_EVENT_H */

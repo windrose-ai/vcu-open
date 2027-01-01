@@ -23,12 +23,12 @@ static bool g_wptc_latched    = false;
 static bool g_chiller_latched = false;
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_brand_pump_pwm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-SAFE-006]
- * @param   temp_c           Temperature in degrees Celsius (degC).
- * @param   brand            Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute one motor's cooling pump PWM (%) from temperature and brand: Esprin legacy 60 % below
+ *        40 degC and 90 % from 40 degC; other brands minimum below 35 degC, linear to maximum at
+ *        pump_full_temp_c; non-finite temperature gives the maximum (fail-safe cooling).
+ * @param temp_c  Temperature in degC.
+ * @param brand  MCU brand.
+ * @return Pump PWM in %.
  */
 static uint8_t calc_brand_pump_pwm(float temp_c, vcu_mcu_brand_t brand)
 {
@@ -58,9 +58,7 @@ static uint8_t calc_brand_pump_pwm(float temp_c, vcu_mcu_brand_t brand)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_thermal_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-SAFE-006]
+ * @brief Clear the WPTC heating and chiller cooling latches.
  */
 void vcu_thermal_init(void)
 {
@@ -69,11 +67,13 @@ void vcu_thermal_init(void)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (100 ms closed-loop thermal control) in vcu_thermal_step_100ms.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-SAFE-006]
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 100 ms thermal control: per-motor MCU pump PWM (maximum over active motors, output only when
+ *        HV ready or charging); battery chiller on at max cell >= 35 degC, off <= 30 degC; WPTC heating
+ *        on at min cell <= 5 degC while not cooling, off >= 12 degC; battery pump 40..100 % when cooling,
+ *        55 % when heating, else 20 %; radiator fan from max MCU temperature (45..80 degC), at least
+ *        60 % while cooling. All off when neither HV ready nor charging.
+ * @param in  Temperatures, HV/charging state, brands.
+ * @param out  Pump, fan, WPTC and chiller outputs.
  */
 void vcu_thermal_step_100ms(const vcu_thermal_in_t *in, vcu_thermal_out_t *out)
 {

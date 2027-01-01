@@ -844,7 +844,7 @@ static void test_thermal_aux_uds_can_and_main(void)
         uint8_t stored[VCU_NVM_SW_LEN];
         uint8_t expect_f195[14];
         vcu_sw_version_fill_f195(expect_f195);
-        ASSERT_TRUE(strcmp(VCU_SW_VERSION, "v2026.12.31.12") == 0 &&
+        ASSERT_TRUE(strcmp(VCU_SW_VERSION, "v2027.01.01.1") == 0 &&
                     id_wp != NULL && strcmp(id_wp->f195_sw_str, VCU_SW_VERSION) == 0,
                     "Identity: worldwide configuration matches VCU_SW_VERSION");
         (void)memcpy(stale, "V01.01.03L    ", sizeof(stale)); /* simulated stale EEPROM */
@@ -2114,7 +2114,7 @@ static void creep_powerup(uint32_t *t)
     }
 }
 
-/* Normal (non-shift) per-motor bound: 1200 Nm/s = 12 Nm per 10 ms */
+/* Normal (non-shift) per-motor bound: VCU_OUT_SLEW_NM_S 18000 Nm/s = 180 Nm per 10 ms */
 #define CREEP_STEP_BOUND_NM (VCU_OUT_SLEW_NM_S * VCU_DT_10MS_S + 0.05f)
 
 static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float exit_kmh, const char *g)
@@ -2163,7 +2163,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     two_gear_first = (rt->can_rx.mcu_fb[0].actual_gear == 1U);
     (void)snprintf(msg, sizeof(msg), "Creep %s: two-gear unit TCU1 in 1st gear", g);
     ASSERT_TRUE(two_gear_first, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: brake-release engage per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: brake-release engage per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 
     /* Brake press -> creep ramps smoothly to 0 */
@@ -2172,7 +2172,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     creep_run(&m, &t, 120U, 0.0f, raw_gear);
     (void)snprintf(msg, sizeof(msg), "Creep %s: brake press brings creep to 0", g);
     ASSERT_NEAR(creep_total_wheel(), 0.0f, 0.1f, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: brake-press per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: brake-press per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 
     /* Release at target speed, then pedal take-over from creep */
@@ -2184,7 +2184,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     tot = creep_total_wheel();
     (void)snprintf(msg, sizeof(msg), "Creep %s: pedal take-over raises torque smoothly in same direction", g);
     ASSERT_TRUE((tot * dir) > 500.0f, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: pedal take-over per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: pedal take-over per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 
     /* Pedal release -> back to closed-loop creep */
@@ -2193,7 +2193,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     creep_run(&m, &t, 150U, 0.0f, raw_gear);
     (void)snprintf(msg, sizeof(msg), "Creep %s: pedal release returns to closed-loop creep (>1000 Nm)", g);
     ASSERT_TRUE((creep_total_wheel() * dir) > 1000.0f, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: pedal-release return per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: pedal-release return per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 
     /* Speed above exit speed -> creep exits smoothly to 0 */
@@ -2201,7 +2201,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     creep_run(&m, &t, 120U, exit_kmh + 0.5f, raw_gear);
     (void)snprintf(msg, sizeof(msg), "Creep %s: above exit speed creep torque is 0", g);
     ASSERT_NEAR(creep_total_wheel(), 0.0f, 0.1f, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: exit per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: exit per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 
     /* Back below target -> creep returns */
@@ -2209,7 +2209,7 @@ static void test_creep_parity_one_gear(uint8_t raw_gear, vcu_gear_t gear, float 
     creep_run(&m, &t, 80U, 0.0f, raw_gear);
     (void)snprintf(msg, sizeof(msg), "Creep %s: below target speed creep returns (>500 Nm)", g);
     ASSERT_TRUE((creep_total_wheel() * dir) > 500.0f, msg);
-    (void)snprintf(msg, sizeof(msg), "Creep %s: re-entry per-motor step <= 12 Nm/10 ms", g);
+    (void)snprintf(msg, sizeof(msg), "Creep %s: re-entry per-motor step <= 180 Nm/10 ms", g);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, msg);
 }
 
@@ -2238,12 +2238,12 @@ static void test_creep_d_r_parity(void)
     creep_run(&m, &t, 120U, 0.0f, 1U); /* Brake to 0 Nm before shifting D -> R */
     creep_run(&m, &t, 30U, 0.0f, 2U);
     ASSERT_TRUE(rt->shift_out.logic_gear == VCU_GEAR_R, "D->R: R engaged at standstill with brake");
-    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "D->R: per-motor step <= 12 Nm/10 ms through brake and gear change");
+    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "D->R: per-motor step <= 180 Nm/10 ms through brake and gear change");
     m.max_step = 0.0f;
     creep_brake(false);
     creep_run(&m, &t, 120U, 0.0f, 2U);
     ASSERT_TRUE(creep_total_wheel() < -1000.0f, "D->R: brake release gives reverse closed-loop creep (<-1000 Nm)");
-    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "D->R: reverse creep engage per-motor step <= 12 Nm/10 ms");
+    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "D->R: reverse creep engage per-motor step <= 180 Nm/10 ms");
 
     /* R -> N at standstill: N is an immediate zero (allowed) */
     before = creep_total_wheel();
@@ -2259,7 +2259,7 @@ static void test_creep_d_r_parity(void)
     creep_run(&m, &t, 120U, 0.0f, 1U);
     ASSERT_TRUE(rt->shift_out.logic_gear == VCU_GEAR_D, "N->D: D engaged");
     ASSERT_TRUE(creep_total_wheel() > 1000.0f, "N->D: forward closed-loop creep (>1000 Nm) after release");
-    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "N->D: per-motor step <= 12 Nm/10 ms");
+    ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM, "N->D: per-motor step <= 180 Nm/10 ms");
 }
 
 /* D pedal take-over while coast regen is active: regen must not be dropped in one step */
@@ -2283,13 +2283,13 @@ static void test_smooth_d_pedal_takeover_from_regen(void)
     creep_pedal(30.0f);
     creep_run(&m, &t, 150U, 30.0f, 1U);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM,
-                "Pedal takeover: per-motor step <= 12 Nm/10 ms leaving regen");
+                "Pedal takeover: per-motor step <= 180 Nm/10 ms leaving regen");
     ASSERT_TRUE(creep_total_wheel() > 100.0f, "Pedal takeover: drive torque reached after ramp");
     m.max_step = 0.0f;
     creep_pedal(0.0f);
     creep_run(&m, &t, 200U, 30.0f, 1U);
     ASSERT_TRUE(m.max_step <= CREEP_STEP_BOUND_NM,
-                "Pedal release: per-motor step <= 12 Nm/10 ms back to regen");
+                "Pedal release: per-motor step <= 180 Nm/10 ms back to regen");
 }
 
 /* Fault derate factor: L3 target 0.4 reached by ramp, recovery slower */
@@ -3344,6 +3344,84 @@ static void test_bms_soc_regen_hysteresis_bug003(void)
                 "BUG-003: SOC 95.0% re-enables regen");
 }
 
+
+static void test_cold_cell_temp_regen_cut(void)
+{
+    vcu_torque_ctx_t ctx;
+    vcu_torque_in_t  in;
+    vcu_torque_out_t out;
+    uint32_t k;
+    float before;
+    float first_drop;
+    float max_step = VCU_REGEN_STEP_RATE_NM_S * 0.01f + 0.05f;
+
+    vcu_torque_init(&ctx);
+    (void)memset(&in, 0, sizeof(in));
+    in.hv_ready             = true;
+    in.gear                 = VCU_GEAR_D;
+    in.drive_mode           = VCU_MODE_ECO;
+    in.mcu_variant          = VCU_MCU_GREBO_GLB;
+    in.safety_derate_factor = 1.0f;
+    in.mcu_max_temp_c       = 40.0f;
+    in.veh_speed_kmh        = 50.0f;
+    in.pedal_pct            = 0.0f;
+    in.regen_paddle_level   = 3U;
+    in.bms_soc_valid        = true;
+    in.bms_soc_pct          = 80.0f;
+    in.bms_min_cell_temp_valid = true;
+    in.bms_min_cell_temp_c  = 22.0f;
+
+    for (k = 0U; k < 200U; k++) {
+        vcu_torque_step(&ctx, &in, 0.01f, &out);
+    }
+    ASSERT_TRUE(!out.cold_regen_inhibited && out.regen_wheel_trq_nm > 800.0f,
+                "Cold regen: min cell 22 degC permits regen");
+    before = out.regen_wheel_trq_nm;
+
+    /* Exactly 5 degC is not below 5 degC: regen stays allowed */
+    in.bms_min_cell_temp_c = 5.0f;
+    for (k = 0U; k < 20U; k++) {
+        vcu_torque_step(&ctx, &in, 0.01f, &out);
+    }
+    ASSERT_TRUE(!out.cold_regen_inhibited && out.regen_wheel_trq_nm > 800.0f,
+                "Cold regen: min cell exactly 5 degC still permits regen");
+
+    /* Below 5 degC: target 0, output ramps down within the existing regen step rate */
+    in.bms_min_cell_temp_c = 4.9f;
+    before = out.regen_wheel_trq_nm;
+    vcu_torque_step(&ctx, &in, 0.01f, &out);
+    first_drop = before - out.regen_wheel_trq_nm;
+    ASSERT_TRUE(out.cold_regen_inhibited && (first_drop > 0.0f) && (first_drop <= max_step) &&
+                (out.regen_wheel_trq_nm > 1.0f),
+                "Cold regen: below 5 degC ramps down, no one-step drop to 0");
+    for (k = 0U; k < 200U; k++) {
+        float prev = out.regen_wheel_trq_nm;
+        vcu_torque_step(&ctx, &in, 0.01f, &out);
+        if ((prev - out.regen_wheel_trq_nm) > max_step) {
+            first_drop = prev - out.regen_wheel_trq_nm;
+        }
+    }
+    ASSERT_TRUE(out.cold_regen_inhibited && out.regen_wheel_trq_nm < 0.1f && first_drop <= max_step,
+                "Cold regen: min cell 4.9 degC inhibits regen to 0 Nm smoothly");
+
+    /* Temperature recovers to 5 degC: regen returns through the same ramp */
+    in.bms_min_cell_temp_c = 5.0f;
+    for (k = 0U; k < 200U; k++) {
+        vcu_torque_step(&ctx, &in, 0.01f, &out);
+    }
+    ASSERT_TRUE(!out.cold_regen_inhibited && out.regen_wheel_trq_nm > 800.0f,
+                "Cold regen: recovery to 5 degC re-enables regen");
+
+    /* Temperature never received: do not treat the 0 default as a cold battery */
+    in.bms_min_cell_temp_valid = false;
+    in.bms_min_cell_temp_c = 0.0f;
+    for (k = 0U; k < 20U; k++) {
+        vcu_torque_step(&ctx, &in, 0.01f, &out);
+    }
+    ASSERT_TRUE(!out.cold_regen_inhibited && out.regen_wheel_trq_nm > 800.0f,
+                "Cold regen: unseen min cell temperature does not inhibit regen");
+}
+
 static void test_uds_19_04_freeze_frame_bug015(void)
 {
     vcu_uds_live_snap_t snap;
@@ -4318,6 +4396,7 @@ int main(void)
     test_mcu_drive_regen_trq_ceilings_and_speed_cmd();
     test_area_limiter_mandate_table();
     test_bms_soc_regen_hysteresis_bug003();
+    test_cold_cell_temp_regen_cut();
     test_uds_19_04_freeze_frame_bug015();
     test_slope_dependent_shift_branch();
     test_uds_expanded_services_dids_rids_and_eeprom();

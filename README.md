@@ -43,10 +43,10 @@ Infineon driver library are not in this repository.
 
 ---
 
-## Gen 2 Pure ISO C99 VCU (`gen2-pure-c/`, `v2026.12.31.12`)
+## Gen 2 Pure ISO C99 VCU (`gen2-pure-c/`, `v2027.01.01.1`)
 
-In addition to the Gen 1 Simulink-generated C model (`model-c/`), this repository includes the complete **Windrose Gen 2 Pure ISO C99 Vehicle Control Unit (VCU)** (`gen2-pure-c/`, version `v2026.12.31.12`):
-- 25 hardware-agnostic pure-C99 modules (0 dynamic memory, 0 recursion, 0 compiler/cppcheck warnings, 28.26% Doxygen/safety comment density)
+In addition to the Gen 1 Simulink-generated C model (`model-c/`), this repository includes the complete **Windrose Gen 2 Pure ISO C99 Vehicle Control Unit (VCU)** (`gen2-pure-c/`, version `v2027.01.01.1`):
+- 25 hardware-agnostic pure-C99 modules (0 dynamic memory, 0 recursion, 0 compiler/cppcheck warnings, 32.12% Doxygen/safety comment density; function docs 339/339, public interfaces 212/212, key macros 538/538)
 - Independent EGAS Level 2 Torque Safety Monitor (`vcu_safety_monitor.c`)
 - Full automotive verification reports: MISRA C:2012, 24/24 (100%) Bidirectional Requirements Traceability, 12/12 FMEA Single-Point Fault Injection, and `gcov` Statement/Branch Coverage (84.70% statement / 91.03% branch execution).
 - Run `cd gen2-pure-c && make test_all` to verify locally on any Linux/macOS host with GCC.

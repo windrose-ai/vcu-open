@@ -21,12 +21,10 @@
 #include "vcu_power_hv.h"
 
 /**
- * @brief   Execute hv_sat_add_u16 operation within High-Voltage Power-On Precharge & Contactor Safety Sequencer.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-001] [REQ-PWR-002]
- * @param   a                Validated input/state parameter.
- * @param   b                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Add two 16-bit millisecond counters and saturate at 65535.
+ * @param a  First value.
+ * @param b  Second value.
+ * @return Saturated sum.
  */
 static uint16_t hv_sat_add_u16(uint16_t a, uint16_t b)
 {
@@ -35,12 +33,12 @@ static uint16_t hv_sat_add_u16(uint16_t a, uint16_t b)
 }
 
 /**
- * @brief   Execute precharge_converged operation within High-Voltage Power-On Precharge & Contactor Safety Sequencer.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-001] [REQ-PWR-002]
- * @param   pack_v           Electrical voltage in Volts (V) or millivolts (mV).
- * @param   bus_v            Electrical voltage in Volts (V) or millivolts (mV).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Tell whether precharge is complete: both voltages finite, pack voltage at least
+ *        VCU_HV_MIN_BUS_VOLT_V, and DC bus within VCU_HV_PRECHARGE_DELTA_V of the pack or at least
+ *        VCU_HV_PRECHARGE_RATIO_MIN of the pack voltage.
+ * @param pack_v  Battery pack voltage in V.
+ * @param bus_v  DC bus voltage in V.
+ * @return true if converged.
  */
 static bool precharge_converged(float pack_v, float bus_v)
 {
@@ -57,10 +55,8 @@ static bool precharge_converged(float pack_v, float bus_v)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_hv_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-PWR-001] [REQ-PWR-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Initialise the HV context: state OFF, timers cleared, precharge-timeout and weld latches cleared.
+ * @param ctx  HV context (NULL ignored).
  */
 void vcu_hv_init(vcu_hv_ctx_t *ctx)
 {
@@ -75,13 +71,14 @@ void vcu_hv_init(vcu_hv_ctx_t *ctx)
 }
 
 /**
- * @brief   Run one periodic control/supervision cycle (10 ms deterministic state machine) in vcu_hv_step.
- * @details Null-pointer guarded, O(1) bounded execution; enforces physical clamps and fail-safe outputs on invalid or stale inputs.
- *          Traceability: [REQ-PWR-001] [REQ-PWR-002]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
- * @param   in               Current-cycle physical input snapshot (must be non-NULL).
- * @param   dt_ms            Control step period in milliseconds (nominally 10 ms).
- * @param   out              Current-cycle supervised output struct (must be non-NULL).
+ * @brief 10 ms HV state machine: OFF, LV_WAKE, PRECHARGE, READY, LIMP, EMERG_OFF. HVIL open, isolation
+ *        level 3, emergency request or L5 fault force EMERG_OFF; contactor feedback closed while
+ *        commanded open for VCU_HV_WELD_DETECT_MS latches a weld fault; precharge timeout
+ *        VCU_HV_PRECHARGE_TIMEOUT_MS latches and goes to EMERG_OFF. Outputs contactor commands.
+ * @param ctx  HV context.
+ * @param in  HV inputs.
+ * @param dt_ms  Step in ms.
+ * @param out  Contactor commands and state.
  */
 void vcu_hv_step(vcu_hv_ctx_t *ctx, const vcu_hv_in_t *in,
                  uint16_t dt_ms, vcu_hv_out_t *out)

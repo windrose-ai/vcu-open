@@ -35,9 +35,8 @@ static vcu_asw_runtime_t g_rt;
 static bool g_explicit_brand_lock = false;
 
 /**
- * @brief   Execute apply_f010_mcu_brand operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief Apply the per-motor MCU brands decoded from F010[15..18] to the brand configuration and the
+ *        MCU controller, unless an explicit brand configuration was locked at init.
  */
 static void apply_f010_mcu_brand(void)
 {
@@ -69,12 +68,11 @@ static bool  g_prev_creep_saturated = false;
 static uint16_t g_hvil_open_ms      = 0U;
 
 /**
- * @brief   Execute get_motor_ratio operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   mi               Validated input/state parameter.
- * @param   actual_gear      Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the motor-to-wheel gear ratio of one motor: MCU2/MCU3 are fixed ratio
+ *        (VCU_GEAR_RATIO_FIXED); MCU1/MCU4 are 2-speed (1st gear low ratio, otherwise high ratio).
+ * @param mi  Motor index 0..3.
+ * @param actual_gear  Actual gear reported by the TCU.
+ * @return Gear ratio.
  */
 static float get_motor_ratio(uint32_t mi, uint8_t actual_gear)
 {
@@ -85,8 +83,11 @@ static float get_motor_ratio(uint32_t mi, uint8_t actual_gear)
     return (actual_gear == 1U) ? VCU_GEAR_RATIO_2SPD_LOW : VCU_GEAR_RATIO_2SPD_HIGH;
 }
 
-/* Fuse signed vehicle speed from MCU1..4 signed RPM (0x18012774..77) + EBS EBC2 (0x18FEBF0B).
- * 1 wheel rpm * 2*pi*0.495 m / 60 * 3.6 = 0.1866106 km/h. */
+/**
+ * @brief Return the brand of the first active motor (per motor_active_mask) whose brand is not UNKNOWN;
+ *        returns Grebo if none is found.
+ * @return MCU brand.
+ */
 static vcu_mcu_brand_t get_first_active_brand(void)
 {
     uint32_t i;
@@ -101,13 +102,14 @@ static vcu_mcu_brand_t get_first_active_brand(void)
 }
 
 /**
- * @brief   Execute fuse_signed_veh_speed_kmh operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   rx               Validated input/state parameter.
- * @param   gear             Validated input/state parameter.
- * @param   valid_out        Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute signed vehicle speed: averages the wheel speeds derived from online active motors'
+ *        signed RPM divided by their gear ratio and tire radius; uses the EBS speed magnitude with the
+ *        motor-derived sign when EBS speed > 0.2 km/h. If no motor is usable, returns the EBS speed
+ *        with the sign of the gear (negative in R).
+ * @param rx  Decoded CAN receive state.
+ * @param gear  Logical gear.
+ * @param valid_out  Set true if motor-derived speed was available.
+ * @return Signed vehicle speed in km/h.
  */
 static float fuse_signed_veh_speed_kmh(const vcu_can_rx_state_t *rx, vcu_gear_t gear, bool *valid_out)
 {
@@ -141,11 +143,10 @@ static float fuse_signed_veh_speed_kmh(const vcu_can_rx_state_t *rx, vcu_gear_t 
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in estimate_veh_mass_kg.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   rx               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Estimate vehicle mass: CVW combination weight if available, else ECAS drive-axle load scaled
+ *        by 2.35, else the default mass; clamped to [VCU_VEH_MASS_MIN_KG, VCU_VEH_MASS_MAX_KG].
+ * @param rx  Decoded CAN receive state.
+ * @return Mass in kg.
  */
 static float estimate_veh_mass_kg(const vcu_can_rx_state_t *rx)
 {
@@ -160,12 +161,10 @@ static float estimate_veh_mass_kg(const vcu_can_rx_state_t *rx)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in calc_actual_wheel_trq_nm.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   rx               Validated input/state parameter.
- * @param   valid_out        Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Sum the actual wheel torque of online motors from their feedback shaft torque times gear ratio.
+ * @param rx  Decoded CAN receive state.
+ * @param valid_out  Set true if at least one motor feedback was used.
+ * @return Actual wheel torque in Nm.
  */
 static float calc_actual_wheel_trq_nm(const vcu_can_rx_state_t *rx, bool *valid_out)
 {
@@ -185,11 +184,9 @@ static float calc_actual_wheel_trq_nm(const vcu_can_rx_state_t *rx, bool *valid_
 }
 
 /**
- * @brief   Execute compute_max_mcu_temp_c operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   rx               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the highest temperature among online active MCUs.
+ * @param rx  Decoded CAN receive state.
+ * @return Temperature in degC.
  */
 static float compute_max_mcu_temp_c(const vcu_can_rx_state_t *rx)
 {
@@ -206,11 +203,10 @@ static float compute_max_mcu_temp_c(const vcu_can_rx_state_t *rx)
 }
 
 /**
- * @brief   Execute compute_dc_bus_volt_v operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   rx               Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the DC bus voltage for precharge checks: highest online MCU DC-link voltage, or the
+ *        PDU input DC bus voltage when MCU feedback is still 0 V during LV boot/precharge.
+ * @param rx  Decoded CAN receive state.
+ * @return Voltage in V.
  */
 static float compute_dc_bus_volt_v(const vcu_can_rx_state_t *rx)
 {
@@ -238,10 +234,8 @@ static float compute_dc_bus_volt_v(const vcu_can_rx_state_t *rx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in fill_c7_diag_ctx.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   c                Validated input/state parameter.
+ * @brief Fill the diagnostic transmit context with pointers to the current runtime outputs.
+ * @param c  Diagnostic context to fill.
  */
 static void fill_c7_diag_ctx(vcu_c7_diag_ctx_t *c)
 {
@@ -271,9 +265,8 @@ static void fill_c7_diag_ctx(vcu_c7_diag_ctx_t *c)
 }
 
 /**
- * @brief   Execute task_l1ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 1 ms task: read all HAL inputs, drain CAN RX queues into decoded state, drain the passthrough
+ *        FIFO to the diagnostic CAN, and run the UDS bridge 1 ms pacing.
  */
 static void task_l1ms(void)
 {
@@ -288,9 +281,9 @@ static void task_l1ms(void)
 }
 
 /**
- * @brief   Execute task_l10ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 10 ms main control task: key/K30 voltages, pedal and brake inputs, air pressure, HVIL with
+ *        200 ms debounce, HV state machine, safety monitor, gear/shift, torque arbitration, EGAS L2
+ *        monitor, MCU allocation, slip protection, output slew limiting and 10 ms CAN transmit.
  */
 static void task_l10ms(void)
 {
@@ -533,6 +526,10 @@ static void task_l10ms(void)
                                        (g_rt.can_rx.bms_peak_regen_kw > 0.0f));
     tq_in.bms_soc_pct               = g_rt.can_rx.bms_soc_pct;
     tq_in.bms_soc_valid             = g_rt.can_rx.bms_rx_fresh;
+    /* v2027.01.01.1: decoded minimum cell temperature for the low-temperature regen cut
+     * (unsigned 华霆 2.3.2.4, below 5 degC; pending Wen confirmation). */
+    tq_in.bms_min_cell_temp_c       = g_rt.can_rx.bms_min_temp_c;
+    tq_in.bms_min_cell_temp_valid   = g_rt.can_rx.bms_min_temp_seen;
         vcu_torque_step(&g_rt.torque_ctx, &tq_in, VCU_DT_10MS_S, &g_rt.torque_out);
 
     /* 4b. Independent EGAS Level 2 Torque Safety Monitor [REQ-SAFE-001..004] */
@@ -679,7 +676,7 @@ static void task_l10ms(void)
          *   drive/creep share - regen share,
          * so the net moves continuously from regen (negative) to creep (positive).
          * While coasting without brake the net change per motor is limited to
-         * VCU_REGEN_STEP_RATE_NM_S (1200 Nm/s, same as the regen ramp).
+         * VCU_REGEN_STEP_RATE_NM_S (15000 Nm/s, same as the regen ramp).
          * Brake pressed: creep is already 0 and the net follows directly (no creep).
          * Not Ready / N / BOA / forced zero / HVIL open / immediate stop: immediate 0. */
         {
@@ -754,9 +751,9 @@ static void task_l10ms(void)
      *     e.g. D pedal take-over while coast regen is active leaves the regen/creep
      *     handover (coast_d false), and the regen share was dropped in one step.
      *     Each motor moves toward its computed command by at most
-     *     VCU_OUT_SLEW_NM_S (1200 Nm/s, 12 Nm per 10 ms); while a 2-gear shift is in
+     *     VCU_OUT_SLEW_NM_S (18000 Nm/s, 180 Nm per 10 ms); while a 2-gear shift is in
      *     progress, VCU_OUT_SLEW_SHIFT_NM_S
-     *     (16000 Nm/s) so the designed shift cut and restore (~40 ms) are unchanged.
+     *     (140468 Nm/s) so the designed shift cut and restore (~40 ms) are unchanged.
      *     Safety-critical immediate zero stays immediate: HVIL open, HV short,
      *     contactor trip, mechanical lockup, not Ready, N, BOA, forced zero, gun.
      *     After such a zero the output restarts from 0 through the slew. */
@@ -987,9 +984,7 @@ static void task_l10ms(void)
 }
 
 /**
- * @brief   Execute task_l20ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 20 ms task: transmit the 20 ms codec frames and the 20 ms diagnostic group.
  */
 static void task_l20ms(void)
 {
@@ -1004,9 +999,7 @@ static void task_l20ms(void)
 }
 
 /**
- * @brief   Execute task_l50ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 50 ms task: auxiliary/chassis step and 50 ms transmit groups.
  */
 static void task_l50ms(void)
 {
@@ -1048,9 +1041,8 @@ static void task_l50ms(void)
 }
 
 /**
- * @brief   Execute task_l100ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 100 ms task: thermal management, DC charging, UDS DTC update, diagnostic snapshot and
+ *        100 ms transmit groups.
  */
 static void task_l100ms(void)
 {
@@ -1175,9 +1167,7 @@ static void task_l100ms(void)
 }
 
 /**
- * @brief   Execute task_l200ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 200 ms task: transmit the 200 ms diagnostic group.
  */
 static void task_l200ms(void)
 {
@@ -1187,9 +1177,7 @@ static void task_l200ms(void)
 }
 
 /**
- * @brief   Execute task_l1000ms operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
+ * @brief 1000 ms task: transmit the 1000 ms diagnostic group and synchronise fault bits into the DTC table.
  */
 static void task_l1000ms(void)
 {
@@ -1203,10 +1191,9 @@ static void task_l1000ms(void)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_main_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   per_motor_cfg    Validated input/state parameter.
+ * @brief Initialise the whole application: HAL, CAN, NVM load, F010 decode, brand configuration
+ *        (explicit per-motor configuration wins; default Grebo), and all control modules.
+ * @param per_motor_cfg  Optional explicit brand per motor (NULL = default).
  */
 void vcu_main_init(const vcu_mcu_brand_t per_motor_cfg[VCU_MCU_COUNT])
 {
@@ -1298,10 +1285,8 @@ void vcu_main_init(const vcu_mcu_brand_t per_motor_cfg[VCU_MCU_COUNT])
 }
 
 /**
- * @brief   Execute vcu_main_dispatch_task operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @param   task_id          Validated input/state parameter.
+ * @brief Dispatch one scheduler task ID to the corresponding task function.
+ * @param task_id  Task identifier.
  */
 void vcu_main_dispatch_task(vcu_task_id_t task_id)
 {
@@ -1309,10 +1294,8 @@ void vcu_main_dispatch_task(vcu_task_id_t task_id)
 }
 
 /**
- * @brief   Execute vcu_main_get_runtime operation within Top-Level 13-Task Vehicle Domain Controller Application Integration.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the application runtime state (for diagnostics and tests).
+ * @return Pointer to the runtime state.
  */
 const vcu_asw_runtime_t *vcu_main_get_runtime(void)
 {

@@ -32,7 +32,7 @@ extern uint8_t F_Abstr_EEPROM_WriteData(uint32_t RomAddr, uint32_t RamAddr, uint
 #endif
 
 #ifndef VCU_TARGET_TC297B_BSW
-#define VCU_NVM_HOST_EE_SIZE (0x4000U)
+#define VCU_NVM_HOST_EE_SIZE (0x4000U) /* Host-simulated EEPROM size, bytes */
 static uint8_t g_host_ee[VCU_NVM_HOST_EE_SIZE];
 #endif
 static vcu_nvm_image_t g_img;
@@ -53,12 +53,10 @@ static const uint8_t k_default_part[VCU_NVM_PART_LEN] = {
 };
 
 /**
- * @brief   Verify data integrity, checksum, or physical plausibility condition in crc8_sab.
- * @details Fails closed (returns false / fault flag) on any integrity, bounds, or consistency violation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   p                Validated input/state parameter.
- * @param   n                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute an 8-bit checksum over a byte range for NVM blobs.
+ * @param p  Data.
+ * @param n  Length.
+ * @return Checksum.
  */
 static uint8_t crc8_sab(const uint8_t *p, uint32_t n)
 {
@@ -79,13 +77,11 @@ static uint8_t crc8_sab(const uint8_t *p, uint32_t n)
 }
 
 /**
- * @brief   Execute vcu_nvm_ee_read operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   rom_addr         Electrical current in Amperes (A).
- * @param   dst              Validated input/state parameter.
- * @param   size             Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Read bytes from EEPROM (BSW EEPROM on target, waiting while busy; host RAM image on host).
+ * @param rom_addr  EEPROM address.
+ * @param dst  Destination.
+ * @param size  Number of bytes.
+ * @return 0 on success, non-zero on failure.
  */
 uint8_t vcu_nvm_ee_read(uint32_t rom_addr, uint8_t *dst, uint32_t size)
 {
@@ -114,13 +110,11 @@ uint8_t vcu_nvm_ee_read(uint32_t rom_addr, uint8_t *dst, uint32_t size)
 }
 
 /**
- * @brief   Execute vcu_nvm_ee_write operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   rom_addr         Electrical current in Amperes (A).
- * @param   src              Validated input/state parameter.
- * @param   size             Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Write bytes to EEPROM (BSW EEPROM on target; host RAM image on host).
+ * @param rom_addr  EEPROM address.
+ * @param src  Source.
+ * @param size  Number of bytes.
+ * @return 0 on success, non-zero on failure.
  */
 uint8_t vcu_nvm_ee_write(uint32_t rom_addr, const uint8_t *src, uint32_t size)
 {
@@ -148,9 +142,7 @@ uint8_t vcu_nvm_ee_write(uint32_t rom_addr, const uint8_t *src, uint32_t size)
 }
 
 /**
- * @brief   Execute seed_defaults_to_host_ee operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
+ * @brief Fill the host EEPROM simulation with default values.
  */
 static void seed_defaults_to_host_ee(void)
 {
@@ -166,9 +158,7 @@ static void seed_defaults_to_host_ee(void)
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_nvm_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
+ * @brief Initialise the NVM module and the in-RAM image.
  */
 void vcu_nvm_init(void)
 {
@@ -181,11 +171,11 @@ void vcu_nvm_init(void)
 }
 
 /**
- * @brief   Execute vcu_nvm_load_all operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   img              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Load VIN, F010 and other stored blocks from EEPROM into the RAM image; blank blocks (all
+ *        0xFF or all 0x00) are rejected and replaced by safe defaults. The stored software version is
+ *        ignored because the version belongs to the running application.
+ * @param img  Output image (NULL uses the internal image).
+ * @return true if loaded.
  */
 bool vcu_nvm_load_all(vcu_nvm_image_t *img)
 {
@@ -280,11 +270,9 @@ bool vcu_nvm_load_all(vcu_nvm_image_t *img)
 }
 
 /**
- * @brief   Execute vcu_nvm_store_vin operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   vin              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the 17-byte VIN (F190) to EEPROM.
+ * @param vin  VIN bytes.
+ * @return true on success.
  */
 bool vcu_nvm_store_vin(const uint8_t vin[VCU_NVM_VIN_LEN])
 {
@@ -300,11 +288,9 @@ bool vcu_nvm_store_vin(const uint8_t vin[VCU_NVM_VIN_LEN])
 }
 
 /**
- * @brief   Execute vcu_nvm_store_vin_f802 operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   vin              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the 17-byte VIN copy (F802) to EEPROM.
+ * @param vin  VIN bytes.
+ * @return true on success.
  */
 bool vcu_nvm_store_vin_f802(const uint8_t vin[VCU_NVM_VIN_LEN])
 {
@@ -320,11 +306,9 @@ bool vcu_nvm_store_vin_f802(const uint8_t vin[VCU_NVM_VIN_LEN])
 }
 
 /**
- * @brief   Execute vcu_nvm_store_f010 operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   f010             Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the 20-byte F010 configuration to EEPROM.
+ * @param f010  F010 bytes.
+ * @return true on success.
  */
 bool vcu_nvm_store_f010(const uint8_t f010[VCU_NVM_F010_LEN])
 {
@@ -340,11 +324,9 @@ bool vcu_nvm_store_f010(const uint8_t f010[VCU_NVM_F010_LEN])
 }
 
 /**
- * @brief   Execute vcu_nvm_store_brand_cfg operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   cfg              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the brand configuration blob to EEPROM.
+ * @param cfg  Brand configuration.
+ * @return true on success.
  */
 bool vcu_nvm_store_brand_cfg(const vcu_brand_cfg_t *cfg)
 {
@@ -373,11 +355,9 @@ bool vcu_nvm_store_brand_cfg(const vcu_brand_cfg_t *cfg)
 }
 
 /**
- * @brief   Execute vcu_nvm_load_brand_cfg operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   cfg              Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Load the brand configuration blob from EEPROM if valid.
+ * @param cfg  Output.
+ * @return true if a valid blob was loaded.
  */
 bool vcu_nvm_load_brand_cfg(vcu_brand_cfg_t *cfg)
 {
@@ -409,12 +389,11 @@ bool vcu_nvm_load_brand_cfg(vcu_brand_cfg_t *cfg)
 }
 
 /**
- * @brief   Execute vcu_nvm_store_dtc_blob operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   blob             Validated input/state parameter.
- * @param   len              Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the confirmed DTC blob; skips the EEPROM write when the blob is unchanged to avoid
+ *        EEPROM wear.
+ * @param blob  DTC blob.
+ * @param len  Length.
+ * @return true on success.
  */
 bool vcu_nvm_store_dtc_blob(const uint8_t *blob, uint16_t len)
 {
@@ -440,12 +419,10 @@ bool vcu_nvm_store_dtc_blob(const uint8_t *blob, uint16_t len)
 }
 
 /**
- * @brief   Execute vcu_nvm_load_dtc_blob operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   blob             Validated input/state parameter.
- * @param   len              Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Load the confirmed DTC blob from EEPROM.
+ * @param blob  Output.
+ * @param len  Length.
+ * @return true on success.
  */
 bool vcu_nvm_load_dtc_blob(uint8_t *blob, uint16_t len)
 {
@@ -456,10 +433,8 @@ bool vcu_nvm_load_dtc_blob(uint8_t *blob, uint16_t len)
 }
 
 /**
- * @brief   Execute vcu_nvm_get_image operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return the RAM image of stored NVM data.
+ * @return Pointer to the image.
  */
 const vcu_nvm_image_t *vcu_nvm_get_image(void)
 {
@@ -467,12 +442,10 @@ const vcu_nvm_image_t *vcu_nvm_get_image(void)
 }
 
 /**
- * @brief   Verify data integrity, checksum, or physical plausibility condition in vcu_nvm_crc16_ccitt.
- * @details Fails closed (returns false / fault flag) on any integrity, bounds, or consistency violation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   data             Byte buffer pointer (bounds-checked against length).
- * @param   len              Buffer or payload length in bytes.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Compute CRC-16/CCITT over a byte range for NVM integrity.
+ * @param data  Data.
+ * @param len  Length.
+ * @return CRC.
  */
 uint16_t vcu_nvm_crc16_ccitt(const uint8_t *data, uint32_t len)
 {
@@ -496,12 +469,10 @@ uint16_t vcu_nvm_crc16_ccitt(const uint8_t *data, uint32_t len)
 }
 
 /**
- * @brief   Execute vcu_nvm_store_supplier_cache operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   codes            Validated input/state parameter.
- * @param   brands           Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the supplier-detection cache (codes and brands per motor) with magic and checksum.
+ * @param codes  Supplier codes.
+ * @param brands  Brands.
+ * @return true on success.
  */
 bool vcu_nvm_store_supplier_cache(const uint32_t codes[VCU_MCU_COUNT], const vcu_mcu_brand_t brands[VCU_MCU_COUNT])
 {
@@ -531,12 +502,10 @@ bool vcu_nvm_store_supplier_cache(const uint32_t codes[VCU_MCU_COUNT], const vcu
 }
 
 /**
- * @brief   Execute vcu_nvm_load_supplier_cache operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   codes            Validated input/state parameter.
- * @param   brands           Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Load the supplier-detection cache if magic and checksum are valid.
+ * @param codes  Output codes.
+ * @param brands  Output brands.
+ * @return true if valid.
  */
 bool vcu_nvm_load_supplier_cache(uint32_t codes[VCU_MCU_COUNT], vcu_mcu_brand_t brands[VCU_MCU_COUNT])
 {
@@ -574,11 +543,9 @@ bool vcu_nvm_load_supplier_cache(uint32_t codes[VCU_MCU_COUNT], vcu_mcu_brand_t 
 }
 
 /**
- * @brief   Execute vcu_nvm_store_motor_mask operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   mask             Bitmask specifying active motors or fault flags.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Store the motor-mask override with magic and checksum.
+ * @param mask  Motor bitmask.
+ * @return true on success.
  */
 bool vcu_nvm_store_motor_mask(uint8_t mask)
 {
@@ -600,11 +567,9 @@ bool vcu_nvm_store_motor_mask(uint8_t mask)
 }
 
 /**
- * @brief   Execute vcu_nvm_load_motor_mask operation within Non-Volatile EEPROM Persistence & Dual-Slot CRC32 Integrity Manager.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @param   out_mask         Bitmask specifying active motors or fault flags.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Load the motor-mask override if valid.
+ * @param out_mask  Output mask.
+ * @return true if valid.
  */
 bool vcu_nvm_load_motor_mask(uint8_t *out_mask)
 {
@@ -637,10 +602,9 @@ bool vcu_nvm_load_motor_mask(uint8_t *out_mask)
 }
 
 /**
- * @brief   Verify data integrity, checksum, or physical plausibility condition in vcu_nvm_verify_integrity.
- * @details Fails closed (returns false / fault flag) on any integrity, bounds, or consistency violation.
- *          Traceability: [REQ-NVM-001] [REQ-DIAG-002]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Check integrity of stored NVM blocks and return a health bitmask (brand, adapt, supplier,
+ *        F010 OK bits).
+ * @return Health bitmask.
  */
 uint8_t vcu_nvm_verify_integrity(void)
 {
@@ -668,11 +632,19 @@ extern unsigned char Mem_GetFirstPowerOnFlag(void);
 #endif
 static uint8_t g_first_power_on_sim = 0U; /* Host default 0: preserve EEPROM & VIN */
 
+/**
+ * @brief Host simulation: set the first-power-on flag.
+ * @param flag  Flag value.
+ */
 void vcu_nvm_set_first_power_on_flag_sim(uint8_t flag)
 {
     g_first_power_on_sim = (flag != 0U) ? 1U : 0U;
 }
 
+/**
+ * @brief Return whether this is the first power-on (BSW flag on target, simulated flag on host).
+ * @return true if first power-on.
+ */
 bool vcu_nvm_is_first_power_on(void)
 {
 #if defined(__TRICORE__) && defined(VCU_BSW_LINKED)

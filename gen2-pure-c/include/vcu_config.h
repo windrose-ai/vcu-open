@@ -15,29 +15,29 @@
 
 /* Scheduler base periods (ms) */
 #define VCU_DT_10MS_S               (0.010f)
-#define VCU_DT_10MS_U16             (10U)
+#define VCU_DT_10MS_U16             (10U) /* 10 ms scheduler period as integer milliseconds */
 
 /* Safety-critical thresholds (immutable in production build) */
 #define VCU_PEDAL_AD1_LOW_MV        (750.0f)
-#define VCU_PEDAL_AD1_HIGH_MV       (3850.0f)
-#define VCU_PEDAL_AD2_LOW_MV        (375.0f)
-#define VCU_PEDAL_AD2_HIGH_MV       (1925.0f)
-#define VCU_PEDAL_AD_MIN_VALID_MV   (200.0f)
-#define VCU_PEDAL_AD_MAX_VALID_MV   (4800.0f)
-#define VCU_PEDAL_PLAUS_DIFF_PCT    (10.0f)
-#define VCU_PEDAL_PLAUS_DEBOUNCE_MS (50U)
-#define VCU_PEDAL_DEADBAND_PCT      (1.5f)
+#define VCU_PEDAL_AD1_HIGH_MV       (3850.0f) /* Accelerator sensor 1 voltage at 100 % pedal, mV */
+#define VCU_PEDAL_AD2_LOW_MV        (375.0f) /* Accelerator sensor 2 voltage at 0 % pedal, mV */
+#define VCU_PEDAL_AD2_HIGH_MV       (1925.0f) /* Accelerator sensor 2 voltage at 100 % pedal, mV */
+#define VCU_PEDAL_AD_MIN_VALID_MV   (200.0f) /* Minimum plausible accelerator sensor voltage, mV; below is out of range */
+#define VCU_PEDAL_AD_MAX_VALID_MV   (4800.0f) /* Maximum plausible accelerator sensor voltage, mV; above is out of range */
+#define VCU_PEDAL_PLAUS_DIFF_PCT    (10.0f) /* Maximum allowed difference between the two pedal sensors, % */
+#define VCU_PEDAL_PLAUS_DEBOUNCE_MS (50U) /* Debounce time for pedal plausibility fault, ms */
+#define VCU_PEDAL_DEADBAND_PCT      (1.5f) /* Accelerator pedal deadband, %; below this pedal is treated as released */
 
 /* Brake Override Accelerator (BOA) - closes factory 0-20% blind spot */
 #define VCU_BOA_PEDAL_TRIG_PCT      (2.0f)
-#define VCU_BOA_PEDAL_RELEASE_PCT   (1.0f)
-#define VCU_BOA_DEBOUNCE_MS         (50U)
+#define VCU_BOA_PEDAL_RELEASE_PCT   (1.0f) /* Brake-override-accelerator release threshold, accelerator % */
+#define VCU_BOA_DEBOUNCE_MS         (50U) /* Brake-override-accelerator debounce, ms */
 
 /* Centralized CAN RX watchdog timeouts (ms) */
 #define VCU_WDG_BMS_TIMEOUT_MS      (300U)
-#define VCU_WDG_MCU_TIMEOUT_MS      (150U)
-#define VCU_WDG_EBS_TIMEOUT_MS      (200U)
-#define VCU_WDG_TCU_TIMEOUT_MS      (250U)
+#define VCU_WDG_MCU_TIMEOUT_MS      (150U) /* MCU CAN receive timeout, ms */
+#define VCU_WDG_EBS_TIMEOUT_MS      (200U) /* EBS CAN receive timeout, ms */
+#define VCU_WDG_TCU_TIMEOUT_MS      (250U) /* TCU CAN receive timeout, ms */
 #define VCU_MCU_HEARTBEAT_TIMEOUT_MS (50U)  /* Per-motor instant take-over threshold */
 
 /* HV power-on & contactor protection
@@ -47,19 +47,19 @@
  *  - VCU_HV_PRECHARGE_TIMEOUT_MS raised from prior Gen 2 baseline 3000U -> 10000U
  *    to accommodate real-vehicle precharge + Grebo MCU FB2 startup latency. */
 #define VCU_HVIL_OPEN_DEBOUNCE_MS   (200U)
-#define VCU_HV_PRECHARGE_TIMEOUT_MS (10000U)
-#define VCU_HV_PRECHARGE_DELTA_V    (30.0f)
-#define VCU_HV_PRECHARGE_RATIO_MIN  (0.90f)
-#define VCU_HV_WELD_DETECT_MS       (200U)
-#define VCU_HV_MIN_BUS_VOLT_V       (400.0f)
+#define VCU_HV_PRECHARGE_TIMEOUT_MS (10000U) /* Precharge timeout, ms; raised to 10000 for real precharge and Grebo startup */
+#define VCU_HV_PRECHARGE_DELTA_V    (30.0f) /* Maximum bus-to-pack voltage difference for precharge complete, V */
+#define VCU_HV_PRECHARGE_RATIO_MIN  (0.90f) /* Minimum bus/pack voltage ratio for precharge complete */
+#define VCU_HV_WELD_DETECT_MS       (200U) /* Contactor weld detection window, ms */
+#define VCU_HV_MIN_BUS_VOLT_V       (400.0f) /* Minimum HV bus voltage considered energised, V */
 
 /* Torque, creep, regen & reverse speed limits (Volvo-benchmarked) */
 #define VCU_REV_SPEED_TAPER_KMH     (6.0f)
-#define VCU_REV_SPEED_CAP_KMH       (10.0f)
-#define VCU_CREEP_D_TARGET_KMH      (2.5f)
-#define VCU_CREEP_D_ZERO_KMH        (5.0f)
-#define VCU_CREEP_R_TARGET_KMH      (1.8f)
-#define VCU_CREEP_R_ZERO_KMH        (4.0f)
+#define VCU_REV_SPEED_CAP_KMH       (10.0f) /* Reverse speed cap, km/h */
+#define VCU_CREEP_D_TARGET_KMH      (2.5f) /* Forward creep target speed, km/h */
+#define VCU_CREEP_D_ZERO_KMH        (5.0f) /* Forward speed at which creep torque reaches zero, km/h */
+#define VCU_CREEP_R_TARGET_KMH      (1.8f) /* Reverse creep target speed, km/h */
+#define VCU_CREEP_R_ZERO_KMH        (4.0f) /* Reverse speed at which creep torque reaches zero, km/h */
 #define VCU_CREEP_MAX_TRQ_NM        (90.0f)     /* Legacy open-loop ref (Gen 1 shaft Nm, not wheel Nm) */
 
 /* Gen 2 closed-loop creep & anti-rollback parameters (pending bench/vehicle calibration).
@@ -68,15 +68,15 @@
  * Absolute wheel torque cap 38,000 Nm holds 49 t on up to ~15% grade (~242 Nm/motor
  * shaft in 1st gear, 54% of 450 Nm nominal motor limit) and refuses unsafe overload. */
 #define VCU_TIRE_ROLL_RADIUS_M          (0.495f)
-#define VCU_VEH_MASS_DEFAULT_KG         (11000.0f)
-#define VCU_VEH_MASS_MIN_KG             (9000.0f)
-#define VCU_VEH_MASS_MAX_KG             (55000.0f)
-#define VCU_VEH_MASS_LOW_TIER_KG        (15000.0f)
-#define VCU_VEH_MASS_MID_TIER_KG        (25000.0f)
-#define VCU_VEH_MASS_FULL_GVW_KG        (49000.0f)
-#define VCU_CREEP_CAP_LOW_MASS_WHEEL_NM   (2500.0f)
-#define VCU_CREEP_CAP_MID_MASS_WHEEL_NM   (5500.0f)
-#define VCU_CREEP_CAP_HIGH_MASS_WHEEL_NM  (10000.0f)
+#define VCU_VEH_MASS_DEFAULT_KG         (11000.0f) /* Default vehicle mass used when mass is unknown, kg */
+#define VCU_VEH_MASS_MIN_KG             (9000.0f) /* Minimum accepted vehicle mass, kg */
+#define VCU_VEH_MASS_MAX_KG             (55000.0f) /* Maximum accepted vehicle mass, kg */
+#define VCU_VEH_MASS_LOW_TIER_KG        (15000.0f) /* Low mass tier boundary, kg (empty, <= 15 t) */
+#define VCU_VEH_MASS_MID_TIER_KG        (25000.0f) /* Mid mass tier boundary, kg (25 t) */
+#define VCU_VEH_MASS_FULL_GVW_KG        (49000.0f) /* Full gross vehicle weight tier, kg (49 t) */
+#define VCU_CREEP_CAP_LOW_MASS_WHEEL_NM   (2500.0f) /* Creep torque cap at low mass tier, wheel Nm */
+#define VCU_CREEP_CAP_MID_MASS_WHEEL_NM   (5500.0f) /* Creep torque cap at mid mass tier, wheel Nm */
+#define VCU_CREEP_CAP_HIGH_MASS_WHEEL_NM  (10000.0f) /* Creep torque cap at high mass tier, wheel Nm */
 /* v2026.12.31.2 (Wen Han 2026-12-31 13:39): never above Gen 1 V01.01.03L.
  * Creep / hill-hold absolute ceiling = Gen 1 Sport 100% pedal at 0 km/h (35,000 Nm wheel),
  * and the arbiter additionally clamps creep to the Gen 1 full-pedal envelope at the
@@ -96,12 +96,12 @@
  * Holding on steeper grades relies on brake hold / EPB / HSA, as in Gen 1. */
 #define VCU_GEN1_CREEP_GEAR1_RATIO            (63.85f)
 #define VCU_GEN1_CREEP_WHEEL_NM               (5746.5f) /* 2 x (90/2) x 63.85 */
-#define VCU_CREEP_ABS_MAX_WHEEL_NM        (VCU_GEN1_CREEP_WHEEL_NM)
+#define VCU_CREEP_ABS_MAX_WHEEL_NM        (VCU_GEN1_CREEP_WHEEL_NM) /* Absolute creep/hill-hold ceiling, wheel Nm, equal to Gen 1 creep level */
 #define VCU_CREEP_RISE_RATE_WHEEL_NM_S    (18000.0f) /* Hill-hold / rollback arrest total wheel rate */
 #define VCU_OUT_SLEW_HILLHOLD_WHEEL_NM_S  (24000.0f)  /* Per-motor wheel slew during active rollback arrest / slope brake handover */
 #define VCU_CREEP_ROLLBACK_TRIG_KMH       (-0.05f)   /* Opposite to selected gear */
-#define VCU_CREEP_HOLD_FAIL_SPD_KMH       (-0.30f)
-#define VCU_CREEP_HOLD_FAIL_MS            (500U)
+#define VCU_CREEP_HOLD_FAIL_SPD_KMH       (-0.30f) /* Rollback speed, km/h opposite to selected gear, that counts toward hill-hold failure */
+#define VCU_CREEP_HOLD_FAIL_MS            (500U) /* Time rollback must persist before hill-hold is declared failed, ms */
 #define VCU_CREEP_BRK_HANDOVER_PCT        (25.0f)    /* Brake-release pre-load handover zone */
 #define VCU_CREEP_GRADE_HANDOVER_PCT      (1.5f)     /* Min opposing grade % for brake handover */
 
@@ -115,8 +115,8 @@
  * POWER = Gen 1 Sport map peak 35,000 Nm; ECO = Gen 1 ECO map peak 32,000 Nm;
  * reverse = Gen 1 R map peak 36,000 Nm (absolute outer clamp of the output). */
 #define VCU_MAX_WHEEL_TRQ_POWER_WHEEL_NM      (35000.0f)
-#define VCU_MAX_WHEEL_TRQ_ECO_WHEEL_NM        (32000.0f)
-#define VCU_MAX_WHEEL_TRQ_REVERSE_WHEEL_NM    (36000.0f)
+#define VCU_MAX_WHEEL_TRQ_ECO_WHEEL_NM        (32000.0f) /* ECO drive wheel torque outer ceiling, wheel Nm (Gen 1 ECO map peak) */
+#define VCU_MAX_WHEEL_TRQ_REVERSE_WHEEL_NM    (36000.0f) /* Reverse wheel torque outer ceiling, wheel Nm (Gen 1 R map peak) */
 #define VCU_GEN1_CREEP_MAX_SHAFT_NM           (90.0f)  /* Gen 1 Creep_MaxACrpTrq_Const_val, per-motor shaft */
 #define VCU_TRQ_RISE_RATE_WHEEL_NM_S          (24000.0f) /* v2026.12.31.11: ~1.3 s to 32,000 Nm wheel */
 #define VCU_TRQ_FALL_RATE_WHEEL_NM_S          (32000.0f) /* v2026.12.31.11: ~1.0 s pedal-release drop */
@@ -126,11 +126,16 @@
 /* Electric regen smoothness & low-speed fade-out (Gen 1 Slid_New_Map_0205B peak = 18,600 Nm wheel;
  * in 2nd gear = 298.6 Nm/motor shaft, ~0.86 m/s^2 retardation at 49 t GVW / 80 km/h) */
 #define VCU_REGEN_MAX_TRQ_WHEEL_NM            (18600.0f)
-#define VCU_REGEN_FADE_START_KMH              (5.0f)
+#define VCU_REGEN_FADE_START_KMH              (5.0f) /* Speed below which regen is linearly faded to zero, km/h */
 #define VCU_REGEN_STEP_RATE_WHEEL_NM_S        (15000.0f) /* v2026.12.31.11: ~1.2 s to 18,600 Nm peak regen */
+/* v2027.01.01.1 low-temperature regen cut: regen target goes to 0 when the minimum cell
+ * temperature is below 5 degC (strictly below; 5 degC itself still allows regen).
+ * Source: unsigned 华霆 technical requirements, section 2.3.2.4
+ * ("温度低于 5℃时不允许能量回收"). Threshold pending Wen confirmation. */
+#define VCU_REGEN_COLD_CUT_BELOW_C            (5.0f)
 /* Gen 2 smoothness: fault derate factor rate limits (per second), pending calibration */
 #define VCU_DERATE_DOWN_RATE_PER_S            (1.5f)
-#define VCU_DERATE_UP_RATE_PER_S              (0.5f)
+#define VCU_DERATE_UP_RATE_PER_S              (0.5f) /* Fault derate factor recovery rate, 1/s */
 /* Gen 2 smoothness: final per-motor wheel torque slew limit outside shift / isolation (Nm/s) */
 #define VCU_OUT_SLEW_WHEEL_NM_S               (18000.0f) /* v2026.12.31.11: per-motor wheel slew scaled to 32k/33k Nm map */
 /* Per-motor wheel limit while a 2-gear shift or single-motor isolation ramp is active (Nm/s).
@@ -140,27 +145,27 @@
 
 /* 4-motor Windrose e-axle gear ratios & per-motor shaft torque limit */
 #define VCU_GEAR_RATIO_2SPD_LOW               (63.849f)
-#define VCU_GEAR_RATIO_2SPD_HIGH              (16.566f)
-#define VCU_GEAR_RATIO_FIXED                  (14.577f)
-#define VCU_MOTOR_NOMINAL_MAX_SHAFT_NM        (450.0f)
+#define VCU_GEAR_RATIO_2SPD_HIGH              (16.566f) /* 2-speed axle ratio in high gear */
+#define VCU_GEAR_RATIO_FIXED                  (14.577f) /* Fixed-ratio axle ratio (MCU2/MCU3) */
+#define VCU_MOTOR_NOMINAL_MAX_SHAFT_NM        (450.0f) /* Nominal maximum motor shaft torque, Nm */
 
 /* Backwards-compatible aliases (all internal code prefers explicit _WHEEL_NM / _SHAFT_NM) */
 #define VCU_CREEP_CAP_LOW_MASS_NM             VCU_CREEP_CAP_LOW_MASS_WHEEL_NM
-#define VCU_CREEP_CAP_MID_MASS_NM             VCU_CREEP_CAP_MID_MASS_WHEEL_NM
-#define VCU_CREEP_CAP_HIGH_MASS_NM            VCU_CREEP_CAP_HIGH_MASS_WHEEL_NM
-#define VCU_CREEP_ABS_MAX_TRQ_NM              VCU_CREEP_ABS_MAX_WHEEL_NM
-#define VCU_CREEP_RISE_RATE_NM_S              VCU_CREEP_RISE_RATE_WHEEL_NM_S
-#define VCU_OUT_SLEW_HILLHOLD_NM_S            VCU_OUT_SLEW_HILLHOLD_WHEEL_NM_S
-#define VCU_MAX_WHEEL_TRQ_POWER_NM            VCU_MAX_WHEEL_TRQ_POWER_WHEEL_NM
-#define VCU_MAX_WHEEL_TRQ_ECO_NM              VCU_MAX_WHEEL_TRQ_ECO_WHEEL_NM
-#define VCU_TRQ_RISE_RATE_NM_PER_S            VCU_TRQ_RISE_RATE_WHEEL_NM_S
-#define VCU_TRQ_FALL_RATE_NM_PER_S            VCU_TRQ_FALL_RATE_WHEEL_NM_S
-#define VCU_TRQ_JERK_LIMIT_NM_S2              VCU_TRQ_JERK_LIMIT_WHEEL_NM_S2
-#define VCU_REGEN_MAX_TRQ_NM                  VCU_REGEN_MAX_TRQ_WHEEL_NM
-#define VCU_REGEN_STEP_RATE_NM_S              VCU_REGEN_STEP_RATE_WHEEL_NM_S
-#define VCU_OUT_SLEW_NM_S                     VCU_OUT_SLEW_WHEEL_NM_S
-#define VCU_OUT_SLEW_SHIFT_NM_S               VCU_OUT_SLEW_SHIFT_WHEEL_NM_S
-#define VCU_MOTOR_NOMINAL_MAX_NM              VCU_MOTOR_NOMINAL_MAX_SHAFT_NM
+#define VCU_CREEP_CAP_MID_MASS_NM             VCU_CREEP_CAP_MID_MASS_WHEEL_NM /* Alias of VCU_CREEP_CAP_MID_MASS_WHEEL_NM (wheel Nm) */
+#define VCU_CREEP_CAP_HIGH_MASS_NM            VCU_CREEP_CAP_HIGH_MASS_WHEEL_NM /* Alias of VCU_CREEP_CAP_HIGH_MASS_WHEEL_NM (wheel Nm) */
+#define VCU_CREEP_ABS_MAX_TRQ_NM              VCU_CREEP_ABS_MAX_WHEEL_NM /* Alias of VCU_CREEP_ABS_MAX_WHEEL_NM (wheel Nm) */
+#define VCU_CREEP_RISE_RATE_NM_S              VCU_CREEP_RISE_RATE_WHEEL_NM_S /* Alias of VCU_CREEP_RISE_RATE_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_OUT_SLEW_HILLHOLD_NM_S            VCU_OUT_SLEW_HILLHOLD_WHEEL_NM_S /* Alias of VCU_OUT_SLEW_HILLHOLD_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_MAX_WHEEL_TRQ_POWER_NM            VCU_MAX_WHEEL_TRQ_POWER_WHEEL_NM /* Alias of VCU_MAX_WHEEL_TRQ_POWER_WHEEL_NM (wheel Nm) */
+#define VCU_MAX_WHEEL_TRQ_ECO_NM              VCU_MAX_WHEEL_TRQ_ECO_WHEEL_NM /* Alias of VCU_MAX_WHEEL_TRQ_ECO_WHEEL_NM (wheel Nm) */
+#define VCU_TRQ_RISE_RATE_NM_PER_S            VCU_TRQ_RISE_RATE_WHEEL_NM_S /* Alias of VCU_TRQ_RISE_RATE_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_TRQ_FALL_RATE_NM_PER_S            VCU_TRQ_FALL_RATE_WHEEL_NM_S /* Alias of VCU_TRQ_FALL_RATE_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_TRQ_JERK_LIMIT_NM_S2              VCU_TRQ_JERK_LIMIT_WHEEL_NM_S2 /* Alias of VCU_TRQ_JERK_LIMIT_WHEEL_NM_S2 (wheel Nm/s^2) */
+#define VCU_REGEN_MAX_TRQ_NM                  VCU_REGEN_MAX_TRQ_WHEEL_NM /* Alias of VCU_REGEN_MAX_TRQ_WHEEL_NM (wheel Nm) */
+#define VCU_REGEN_STEP_RATE_NM_S              VCU_REGEN_STEP_RATE_WHEEL_NM_S /* Alias of VCU_REGEN_STEP_RATE_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_OUT_SLEW_NM_S                     VCU_OUT_SLEW_WHEEL_NM_S /* Alias of VCU_OUT_SLEW_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_OUT_SLEW_SHIFT_NM_S               VCU_OUT_SLEW_SHIFT_WHEEL_NM_S /* Alias of VCU_OUT_SLEW_SHIFT_WHEEL_NM_S (wheel Nm/s) */
+#define VCU_MOTOR_NOMINAL_MAX_NM              VCU_MOTOR_NOMINAL_MAX_SHAFT_NM /* Alias of VCU_MOTOR_NOMINAL_MAX_SHAFT_NM (shaft Nm) */
 
 /* Dual-circuit air brake minimum safe pressure (kPa) */
 #define VCU_AIR_BRAKE_MIN_KPA       (550.0f)

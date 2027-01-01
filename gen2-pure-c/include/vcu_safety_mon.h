@@ -14,19 +14,19 @@
 
 /* Fault bitmask flags (unmaskable in production build) */
 #define VCU_FLT_PEDAL_AD1_OOR      (1UL << 0U)
-#define VCU_FLT_PEDAL_AD2_OOR      (1UL << 1U)
-#define VCU_FLT_PEDAL_PLAUS_DIFF   (1UL << 2U)
-#define VCU_FLT_PEDAL_BOTH_FAIL    (1UL << 3U)
-#define VCU_FLT_BOA_ACTIVE         (1UL << 4U)
-#define VCU_FLT_CAN_BMS_TIMEOUT    (1UL << 5U)
-#define VCU_FLT_CAN_MCU_TIMEOUT    (1UL << 6U)
-#define VCU_FLT_CAN_EBS_TIMEOUT    (1UL << 7U)
-#define VCU_FLT_CAN_TCU_TIMEOUT    (1UL << 8U)
-#define VCU_FLT_HVIL_OPEN          (1UL << 9U)
-#define VCU_FLT_ISOLATION_LV3      (1UL << 10U)
-#define VCU_FLT_AIR_BRAKE_LOW      (1UL << 11U)
-#define VCU_FLT_BMS_CRITICAL       (1UL << 12U)
-#define VCU_FLT_MCU_OVERTEMP       (1UL << 13U)
+#define VCU_FLT_PEDAL_AD2_OOR      (1UL << 1U) /* Fault bit: accelerator sensor 2 out of range */
+#define VCU_FLT_PEDAL_PLAUS_DIFF   (1UL << 2U) /* Fault bit: accelerator sensors disagree */
+#define VCU_FLT_PEDAL_BOTH_FAIL    (1UL << 3U) /* Fault bit: both accelerator sensors failed */
+#define VCU_FLT_BOA_ACTIVE         (1UL << 4U) /* Fault bit: brake override accelerator active */
+#define VCU_FLT_CAN_BMS_TIMEOUT    (1UL << 5U) /* Fault bit: BMS CAN timeout */
+#define VCU_FLT_CAN_MCU_TIMEOUT    (1UL << 6U) /* Fault bit: MCU CAN timeout */
+#define VCU_FLT_CAN_EBS_TIMEOUT    (1UL << 7U) /* Fault bit: EBS CAN timeout */
+#define VCU_FLT_CAN_TCU_TIMEOUT    (1UL << 8U) /* Fault bit: TCU CAN timeout */
+#define VCU_FLT_HVIL_OPEN          (1UL << 9U) /* Fault bit: HVIL open */
+#define VCU_FLT_ISOLATION_LV3      (1UL << 10U) /* Fault bit: HV isolation level 3 */
+#define VCU_FLT_AIR_BRAKE_LOW      (1UL << 11U) /* Fault bit: air brake pressure low */
+#define VCU_FLT_BMS_CRITICAL       (1UL << 12U) /* Fault bit: BMS critical fault */
+#define VCU_FLT_MCU_OVERTEMP       (1UL << 13U) /* Fault bit: MCU over-temperature */
 
 typedef struct {
     float    pedal_ad1_mv;
@@ -74,7 +74,23 @@ typedef struct {
     float    derate_applied;        /* Rate-limited fault derate factor (Gen 2 smoothness) */
 } vcu_safety_state_t;
 
+/**
+ * @brief Initialise the Level 1 safety state: debounce timers cleared, BOA and pedal fault not latched,
+ *        applied derate factor 1.0.
+ * @param st  Safety state (NULL ignored).
+ */
 void vcu_safety_init(vcu_safety_state_t *st);
+/**
+ * @brief 10 ms Level 1 safety monitor: dual pedal range and plausibility (both failed or mismatch for
+ *        the debounce time = L4, single channel = L3), brake override accelerator latch, CAN timeout
+ *        watchdogs (BMS/MCU/EBS = L4, TCU = L3), HVIL open / isolation L3 / BMS critical = L5, low
+ *        brake air pressure = L4, MCU over-temperature; maps the fault level to derate factor and
+ *        force-zero, and rate-limits the applied derate (down 1.5/s, up 0.5/s).
+ * @param st  Safety state.
+ * @param in  Safety inputs.
+ * @param dt_ms  Step in ms.
+ * @param out  Validated pedal, fault level, derate and flags.
+ */
 void vcu_safety_step(vcu_safety_state_t *st, const vcu_safety_in_t *in,
                      uint16_t dt_ms, vcu_safety_out_t *out);
 

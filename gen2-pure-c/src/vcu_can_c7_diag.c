@@ -30,24 +30,19 @@ static uint32_t g_c7_crit_tx_count;
 static uint32_t g_c7_status_tx_count;
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_c7_diag_crit_therm_tx_count.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return how many critical-thermal fast frames (0x18FF5B27) have been transmitted since init.
+ * @return Transmit counter.
  */
 uint32_t vcu_can_c7_diag_crit_therm_tx_count(void) { return g_c7_crit_tx_count; }
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_c7_diag_status_tx_count.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Return how many slow status frames (TGW5 group) have been transmitted since init.
+ * @return Transmit counter.
  */
 uint32_t vcu_can_c7_diag_status_tx_count(void)     { return g_c7_status_tx_count; }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_can_c7_diag_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-DIAG-003]
+ * @brief Initialise the diagnostic/telemetry transmit module: clears counters, cycle timers and
+ *        rolling counters used by the periodic C7 diagnostic frames.
  */
 void vcu_can_c7_diag_init(void)
 {
@@ -64,14 +59,13 @@ void vcu_can_c7_diag_init(void)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_pack_le_bits.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   buf              Byte buffer pointer (bounds-checked against length).
- * @param   buf_len          Byte buffer pointer (bounds-checked against length).
- * @param   start_bit        Validated input/state parameter.
- * @param   bit_len          Buffer or payload length in bytes.
- * @param   raw              Validated input/state parameter.
+ * @brief Pack an unsigned raw value into a little-endian (Intel) bit field of a CAN payload.
+ *        Bits outside the buffer or beyond bit_len are not written.
+ * @param buf  Payload buffer.
+ * @param buf_len  Payload length in bytes.
+ * @param start_bit  Start bit index (LSB of the field).
+ * @param bit_len  Field length in bits.
+ * @param raw  Raw value to pack.
  */
 void vcu_can_pack_le_bits(uint8_t *buf, uint16_t buf_len,
                           uint16_t start_bit, uint8_t bit_len, uint32_t raw)
@@ -96,14 +90,13 @@ void vcu_can_pack_le_bits(uint8_t *buf, uint16_t buf_len,
 }
 
 /**
- * @brief   Execute scale_u32 operation within CAN7 Diagnostic Summary & Telemetry Frame Encoder (CAN-FD / Classic).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003]
- * @param   phys             Validated input/state parameter.
- * @param   offset           Validated input/state parameter.
- * @param   scale            Validated input/state parameter.
- * @param   max_raw          Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Convert a physical value to an unsigned raw CAN value: raw = (phys - offset) / scale,
+ *        rounded to nearest, clamped to [0, max_raw]; non-finite input gives 0.
+ * @param phys  Physical value.
+ * @param offset  Physical offset.
+ * @param scale  Physical units per raw bit.
+ * @param max_raw  Maximum raw value.
+ * @return Raw value.
  */
 static uint32_t scale_u32(float phys, float offset, float scale, uint32_t max_raw)
 {
@@ -122,11 +115,9 @@ static uint32_t scale_u32(float phys, float offset, float scale, uint32_t max_ra
 }
 
 /**
- * @brief   Execute temp_c_to_raw operation within CAN7 Diagnostic Summary & Telemetry Frame Encoder (CAN-FD / Classic).
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003]
- * @param   temp_c           Temperature in degrees Celsius (degC).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Encode a temperature in degC as a raw byte with 1 degC/bit and -40 degC offset.
+ * @param temp_c  Temperature in degC.
+ * @return Raw byte 0..255.
  */
 static uint8_t temp_c_to_raw(float temp_c)
 {
@@ -134,13 +125,12 @@ static uint8_t temp_c_to_raw(float temp_c)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_c7_frame_ex.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   id               Validated input/state parameter.
- * @param   dlc              Validated input/state parameter.
- * @param   canfd            Validated input/state parameter.
- * @param   data             Byte buffer pointer (bounds-checked against length).
+ * @brief Transmit one diagnostic frame on the diagnostic CAN controller, choosing classic CAN or
+ *        CAN-FD framing.
+ * @param id  Extended CAN ID.
+ * @param dlc  Payload length in bytes.
+ * @param canfd  true for CAN-FD frame.
+ * @param data  Payload bytes.
  */
 static void tx_c7_frame_ex(uint32_t id, uint8_t dlc, bool canfd, const uint8_t *data)
 {
@@ -155,12 +145,10 @@ static void tx_c7_frame_ex(uint32_t id, uint8_t dlc, bool canfd, const uint8_t *
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_c7_frame.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   id               Validated input/state parameter.
- * @param   dlc              Validated input/state parameter.
- * @param   data             Byte buffer pointer (bounds-checked against length).
+ * @brief Transmit one classic-CAN diagnostic frame (wrapper of tx_c7_frame_ex with canfd = false).
+ * @param id  Extended CAN ID.
+ * @param dlc  Payload length in bytes.
+ * @param data  Payload bytes.
  */
 static void tx_c7_frame(uint32_t id, uint8_t dlc, const uint8_t *data)
 {
@@ -168,11 +156,10 @@ static void tx_c7_frame(uint32_t id, uint8_t dlc, const uint8_t *data)
 }
 
 /**
- * @brief   Compute physical engineering quantity via bounded interpolation/estimation in estimate_lv_soc_pct.
- * @details Clamps lookup indices and guards divisors against zero/NaN to guarantee finite physical outputs.
- *          Traceability: [REQ-DIAG-003]
- * @param   k30_v            Electrical voltage in Volts (V) or millivolts (mV).
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Estimate the 24 V battery state of charge from the K30 voltage with a linear lead-acid/AGM
+ *        mapping: 22.0 V = 0 %, 25.6 V and above = 100 %.
+ * @param k30_v  K30 battery voltage in V.
+ * @return Estimated SOC in %, 0..100.
  */
 static uint8_t estimate_lv_soc_pct(float k30_v)
 {
@@ -185,6 +172,11 @@ static uint8_t estimate_lv_soc_pct(float k30_v)
 
 /* ==================== 10 ms FRAMES ==================== */
 
+/**
+ * @brief Pack and transmit 0x18F01127 VCU_MCU (CAN-FD, 64 bytes, 10 ms): per-motor MCU command and
+ *        feedback summary used for diagnostics.
+ * @param ctx  Diagnostic context snapshot.
+ */
 static void tx_vcu_mcu_10ms(const vcu_c7_diag_ctx_t *ctx)
 {
     /* 0x18F01127 VCU_MCU (DLC=64, CAN-FD, 10 ms) */
@@ -221,10 +213,8 @@ static void tx_vcu_mcu_10ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_etc1_10ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x0CF00203 VCU_ETC1 (classic, 8 bytes, 10 ms), J1939 ETC1 transmission status.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_etc1_10ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -242,10 +232,8 @@ static void tx_vcu_etc1_10ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_emrc1_10ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF20EF VCU_EMRC1_EM1 (classic, 8 bytes, 10 ms).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_emrc1_10ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -266,10 +254,9 @@ static void tx_vcu_emrc1_10ms(const vcu_c7_diag_ctx_t *ctx)
 
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_crit_therm_fast.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF5B27 VCU_CritTherm_G2 (CAN-FD, 16 bytes), the primary carrier of
+ *        life-critical thermal signals: MCU temperatures and drive-loop coolant temperature.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_crit_therm_fast(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -295,10 +282,9 @@ static void tx_vcu_crit_therm_fast(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_c7_diag_tx_10ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief 10 ms diagnostic transmit group: VCU_MCU, ETC1, EMRC1, plus the critical thermal frame on
+ *        its configured period (first call sends immediately).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
  */
 void vcu_can_c7_diag_tx_10ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -326,6 +312,10 @@ void vcu_can_c7_diag_tx_10ms(const vcu_c7_diag_ctx_t *ctx)
 
 /* ==================== 20 ms FRAMES ==================== */
 
+/**
+ * @brief 20 ms diagnostic transmit group: 0x0CF00400 VCU_EEC1 and 0x18FF1D31 VCU_CAMF (classic, 8 bytes).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_20ms(const vcu_c7_diag_ctx_t *ctx)
 {
     uint8_t d[8];
@@ -357,6 +347,11 @@ void vcu_can_c7_diag_tx_20ms(const vcu_c7_diag_ctx_t *ctx)
 
 /* ==================== 50 ms & 250 ms FRAMES ==================== */
 
+/**
+ * @brief 50 ms diagnostic transmit group: 0x0CFE6CEE VCU_TCO1 every 50 ms and 0x18FEDF00 VCU_EEC3
+ *        every 250 ms (5 x 50 ms divider).
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_50ms(const vcu_c7_diag_ctx_t *ctx)
 {
     uint8_t d[8];
@@ -385,6 +380,10 @@ void vcu_can_c7_diag_tx_50ms(const vcu_c7_diag_ctx_t *ctx)
 
 /* ==================== 100 ms FRAMES ==================== */
 
+/**
+ * @brief Pack and transmit 0x18FF3B27 VCU_CMU_Vol (CAN-FD, 64 bytes, 100 ms): CMU pack voltages.
+ * @param ctx  Diagnostic context snapshot.
+ */
 static void tx_vcu_cmu_vol_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
     /* 0x18FF3B27 VCU_CMU_Vol (DLC=64, CAN-FD, 100 ms) */
@@ -403,10 +402,8 @@ static void tx_vcu_cmu_vol_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_cmu_temp_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF3C27 VCU_CMU_Temp (CAN-FD, 64 bytes, 100 ms): CMU cell temperatures.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_cmu_temp_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -426,10 +423,8 @@ static void tx_vcu_cmu_temp_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_cmu_status_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF3D27 VCU_CMU_Status (CAN-FD, 48 bytes, 100 ms): CMU status.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_cmu_status_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -462,10 +457,8 @@ static void tx_vcu_cmu_status_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_tgw1_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF5627 VCU_TGW1 (CAN-FD, 64 bytes, 100 ms) telematics gateway summary.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_tgw1_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -520,10 +513,8 @@ static void tx_vcu_tgw1_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_tgw4_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF7D27 VCU_TGW4 (CAN-FD, 64 bytes, 100 ms) telematics gateway summary.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_tgw4_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -563,10 +554,9 @@ static void tx_vcu_tgw4_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_vehicle_status_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18F00F27 VCU_VehicleStatus (CAN-FD, 16 bytes, 100 ms): ready state,
+ *        charging state, pure-EV type, gear status (0=N, 13=R, 14=D, 15=P) and drive mode (always ECO).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_vehicle_status_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -613,10 +603,9 @@ static void tx_vcu_vehicle_status_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_to_cdcu_cmd1_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18011727 VCU_TO_CDCU_CMD1 (CAN-FD, 24 bytes, 100 ms) to the cockpit
+ *        domain controller (CDCU).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_to_cdcu_cmd1_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -661,10 +650,9 @@ static void tx_vcu_to_cdcu_cmd1_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_tocdcu_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF1A27 VCU_TOCDCU (CAN-FD, 24 bytes, 100 ms): shift feedback status
+ *        and primary/redundant 24 V battery voltage (0.001 V/bit).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_tocdcu_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -688,10 +676,8 @@ static void tx_vcu_tocdcu_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_hss1_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FCC231 VCU_HSS1 (classic, 8 bytes, 100 ms).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_hss1_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -712,10 +698,8 @@ static void tx_vcu_hss1_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_etc7_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FE4A03 VCU_ETC7 (classic, 8 bytes, 100 ms).
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_etc7_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -727,10 +711,9 @@ static void tx_vcu_etc7_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in tx_vcu_tgw5_gen2_diag_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief Pack and transmit 0x18FF5A27 VCU_TGW5_Gen2_Diag (CAN-FD, 64 bytes): MCU, PDU, gear shifter,
+ *        thermal valve, CMU capability, EVCC/charge-port status and passthrough configuration.
+ * @param ctx  Diagnostic context snapshot.
  */
 static void tx_vcu_tgw5_gen2_diag_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -808,10 +791,9 @@ static void tx_vcu_tgw5_gen2_diag_100ms(const vcu_c7_diag_ctx_t *ctx)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_c7_diag_tx_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003]
- * @param   ctx              Module persistent runtime context (must be non-NULL).
+ * @brief 100 ms diagnostic transmit group: CMU voltage/temperature/status, TGW1, TGW4, vehicle status,
+ *        CDCU frames, HSS1 and ETC7.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
  */
 void vcu_can_c7_diag_tx_100ms(const vcu_c7_diag_ctx_t *ctx)
 {
@@ -845,6 +827,11 @@ void vcu_can_c7_diag_tx_100ms(const vcu_c7_diag_ctx_t *ctx)
 
 /* ==================== 200 ms FRAMES ==================== */
 
+/**
+ * @brief 200 ms diagnostic transmit group: 0x18F01927 VCU_FaultAlarm, 0x18F01527 VCU_ExtremeValue1 and
+ *        0x18FF1827 VCU_FeedSETToTGW.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_200ms(const vcu_c7_diag_ctx_t *ctx)
 {
     if ((ctx == NULL) || (ctx->rx == NULL)) {
@@ -937,6 +924,11 @@ void vcu_can_c7_diag_tx_200ms(const vcu_c7_diag_ctx_t *ctx)
 
 /* ==================== 1000 ms FRAMES ==================== */
 
+/**
+ * @brief 1000 ms diagnostic transmit group: 0x18FF5727 VCU_TGW2 and 0x18FF5827 VCU_TGW3 (LV SOC/SOH,
+ *        DC/DC status). LV SOH is reported 100 % when K30 > 1 V because no SOH sensor is decoded.
+ * @param ctx  Diagnostic context snapshot (NULL ignored).
+ */
 void vcu_can_c7_diag_tx_1000ms(const vcu_c7_diag_ctx_t *ctx)
 {
     if ((ctx == NULL) || (ctx->rx == NULL)) {

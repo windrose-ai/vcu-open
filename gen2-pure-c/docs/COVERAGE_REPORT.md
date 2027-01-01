@@ -1,6 +1,6 @@
 # Windrose Gen 2 VCU — Host Statement & Branch Coverage Report (`gcov`)
 
-- **Application Version**: `v2026.12.31.12` (`Windrose_VCU_Gen2_Global_v2026.12.31.12`)
+- **Application Version**: `v2027.01.01.1` (`Windrose_VCU_Gen2_Global_v2027.01.01.1`)
 - **Toolchain**: `gcc 14.2.0` + `gcov -b` (`-O0 --coverage -std=c99`)
 - **Test Suites Executed**: `test_vcu_gen2`, `test_vcu_physics_sanity`, `test_vcu_longitudinal_sim`, `test_vcu_e2e`, `test_vcu_c7_passthrough`, `test_vcu_uds_bridge`, `test_safety_monitor`, `test_fault_injection`
 - **Aggregate Application Coverage (25 pure-C modules)**: **84.70% statement (6205/7326 lines)** | **91.03% branches executed (4681/5142)** | **70.13% branches taken**

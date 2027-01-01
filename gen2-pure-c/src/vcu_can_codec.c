@@ -19,11 +19,9 @@
 #include "vcu_can_codec.h"
 
 /**
- * @brief   Execute vcu_bit_reflect8 operation within Whole-Truck DBC-Verified CAN RX/TX Codec with Gen 1 CRC8 & Rolling Counter.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   n                Validated input/state parameter.
- * @return  Computed physical value, status code, or boolean validity flag.
+ * @brief Reverse the bit order of one byte (bit 0 <-> bit 7, ...) for the bit-reflected CRC8.
+ * @param n  Input byte.
+ * @return Byte with reversed bits.
  */
 static uint8_t vcu_bit_reflect8(uint8_t n)
 {
@@ -74,10 +72,8 @@ uint8_t vcu_can_grebo_crc8(const uint8_t frame_bytes_1_to_7[7])
 static vcu_dc_charge_sys_t *g_dc_sys = NULL;
 
 /**
- * @brief   Execute vcu_can_codec_bind_dc_charge operation within Whole-Truck DBC-Verified CAN RX/TX Codec with Gen 1 CRC8 & Rolling Counter.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   dc_sys           Validated input/state parameter.
+ * @brief Bind the DC-charge system object so received charger frames can be forwarded to it.
+ * @param dc_sys  DC-charge system (may be NULL to unbind).
  */
 void vcu_can_codec_bind_dc_charge(vcu_dc_charge_sys_t *dc_sys)
 {
@@ -85,11 +81,9 @@ void vcu_can_codec_bind_dc_charge(vcu_dc_charge_sys_t *dc_sys)
 }
 
 /**
- * @brief   Execute copy_chggun_frame operation within Whole-Truck DBC-Verified CAN RX/TX Codec with Gen 1 CRC8 & Rolling Counter.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   dst              Validated input/state parameter.
- * @param   src              Validated input/state parameter.
+ * @brief Copy a received CAN frame into the charge-gun detector frame format (ID, DLC, data).
+ * @param dst  Charge-gun frame output.
+ * @param src  Received CAN frame.
  */
 static void copy_chggun_frame(ChgGun_CanFrame *dst, const vcu_can_frame_t *src)
 {
@@ -101,11 +95,10 @@ static void copy_chggun_frame(ChgGun_CanFrame *dst, const vcu_can_frame_t *src)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in decode_ctrl_a.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Decode frames received on CAN_CTRL_A (vehicle CAN): EBS front-axle speed (1/256 km/h), EBC/ASR
+ *        torque limits, AIR1 brake air pressures, gear/parking and other body signals, with DLC checks.
+ * @param st  Codec receive state to update.
+ * @param f  Received frame.
  */
 static void decode_ctrl_a(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 {
@@ -234,11 +227,11 @@ static void decode_ctrl_a(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in decode_ctrl_d.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Decode frames received on CAN_CTRL_D (powertrain CAN): gear-stalk GSM requests (monostable:
+ *        1=D, 2=R, 3/4=N, 0=hold), MCU1..4 feedback (speed, torque, gear, temperatures, versions),
+ *        TCU gear and shift status.
+ * @param st  Codec receive state to update.
+ * @param f  Received frame.
  */
 static void decode_ctrl_d(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 {
@@ -410,11 +403,10 @@ static void decode_ctrl_d(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in decode_ctrl_f.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Decode frames received on CAN_CTRL_F (battery CAN): CMU pack voltage, cell temperatures
+ *        (raw - 40 degC), thermal-runaway and relay status; marks the minimum cell temperature as seen.
+ * @param st  Codec receive state to update.
+ * @param f  Received frame.
  */
 static void decode_ctrl_f(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 {
@@ -451,6 +443,7 @@ static void decode_ctrl_f(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
         st->cmu_pack_volt_v[c]    = pvol;
         st->cmu_thermorunaway[c]  = runaway;
         st->cmu_neg_rly_sts[c]    = (uint8_t)(d[4] & 0x01U);
+        st->bms_min_temp_seen     = true; /* Min cell temp now comes from a real CMU frame, not the 25 degC init default */
         if (c == 0U) {
             st->bms_max_temp_c    = tmax;
             st->bms_min_temp_c    = tmin;
@@ -529,11 +522,10 @@ static void decode_ctrl_f(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in decode_ctrl_e.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Decode frames received on CAN_CTRL_E (thermal/auxiliary CAN): thermal management, PDU, DC/DC,
+ *        WPTC and pump status frames.
+ * @param st  Codec receive state to update.
+ * @param f  Received frame.
  */
 static void decode_ctrl_e(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 {
@@ -625,12 +617,11 @@ static void decode_ctrl_e(vcu_can_rx_state_t *st, const vcu_can_frame_t *f)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in decode_ctrl_chg.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   port             Validated input/state parameter.
- * @param   f                CAN/CAN-FD frame buffer (ID, DLC, payload bytes).
+ * @brief Decode frames received on the charge-port controllers CAN_CTRL_B / CAN_CTRL_C and forward
+ *        charger and EVCC frames to the charge-gun detector and DC-charge module.
+ * @param st  Codec receive state to update.
+ * @param ctrl  Source controller.
+ * @param f  Received frame.
  */
 static void decode_ctrl_chg(vcu_can_rx_state_t *st, uint8_t port, const vcu_can_frame_t *f)
 {
@@ -710,10 +701,9 @@ static void decode_ctrl_chg(vcu_can_rx_state_t *st, uint8_t port, const vcu_can_
 }
 
 /**
- * @brief   Initialize module state and deterministic safe-default outputs for vcu_can_codec_init.
- * @details Zero-initializes persistent state so all actuators and torque outputs start in a safe passive state prior to first control cycle.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
+ * @brief Initialise the CAN codec receive state: clears decoded signals, sets safe defaults (e.g.
+ *        minimum cell temperature default) and freshness flags.
+ * @param st  Codec receive state (NULL ignored).
  */
 void vcu_can_codec_init(vcu_can_rx_state_t *st)
 {
@@ -735,10 +725,9 @@ void vcu_can_codec_init(vcu_can_rx_state_t *st)
 }
 
 /**
- * @brief   Decode incoming CAN/UDS payload into validated physical engineering units in vcu_can_codec_rx_poll.
- * @details Bounds-checks DLC/buffer length and applies DBC scaling/offset with safe fallback on malformed frames.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
+ * @brief Drain the receive queues of all CAN controllers and dispatch each frame to the decoder of
+ *        its controller, updating decoded signals and freshness.
+ * @param st  Codec receive state (NULL ignored).
  */
 void vcu_can_codec_rx_poll(vcu_can_rx_state_t *st)
 {
@@ -767,10 +756,9 @@ void vcu_can_codec_rx_poll(vcu_can_rx_state_t *st)
 }
 
 /**
- * @brief   Execute vcu_can_codec_clear_tick_fresh operation within Whole-Truck DBC-Verified CAN RX/TX Codec with Gen 1 CRC8 & Rolling Counter.
- * @details Deterministic bounded-time ISO C99 routine (no dynamic allocation, no recursion); validates pointer/range preconditions before state mutation.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
+ * @brief Clear the per-cycle freshness flags after the 10 ms task has consumed them, so stale frames
+ *        are detected on the next cycle.
+ * @param st  Codec receive state (NULL ignored).
  */
 void vcu_can_codec_clear_tick_fresh(vcu_can_rx_state_t *st)
 {
@@ -799,9 +787,15 @@ void vcu_can_codec_clear_tick_fresh(vcu_can_rx_state_t *st)
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_codec_tx_10ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
+ * @brief Transmit the 10 ms command frames: MCU1..4 torque/speed commands 0x18017427..0x18017727 on
+ *        CAN_CTRL_D with rolling counter and CRC8, plus TCU shift commands.
+ * @param st  Codec state (rolling counters).
+ * @param mcu_cmd  Per-motor command array.
+ * @param shift_out  Shift/gear outputs.
+ * @param hv_out  HV state outputs.
+ * @param drive_mode  Drive mode.
+ * @param brake_valid  Brake active flag.
+ * @param chg_active  Charging active flag.
  */
 void vcu_can_codec_tx_10ms(vcu_can_rx_state_t *st,
                            const vcu_mcu_cmd_t mcu_cmd[VCU_MCU_COUNT],
@@ -971,9 +965,13 @@ void vcu_can_codec_tx_10ms(vcu_can_rx_state_t *st,
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_codec_tx_20ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
+ * @brief Transmit the 20 ms frames on CAN_CTRL_A: CCVS 0x18FEF100, ETC2 0x18F00503 (selected and
+ *        current gear, offset -125) and EEC2 0x0CF00300 (accelerator pedal, 0.4 %/bit).
+ * @param st  Codec state.
+ * @param veh_speed_kmh  Vehicle speed in km/h.
+ * @param brake_valid  Brake active flag.
+ * @param logic_gear  Logical gear N/D/R.
+ * @param validated_pedal_pct  Validated accelerator pedal in %.
  */
 void vcu_can_codec_tx_20ms(vcu_can_rx_state_t *st,
                            float veh_speed_kmh,
@@ -1032,9 +1030,12 @@ void vcu_can_codec_tx_20ms(vcu_can_rx_state_t *st,
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_codec_tx_50ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
+ * @brief Transmit the 50 ms status frames, including safety, HV, MCU and auxiliary status.
+ * @param st  Codec state.
+ * @param safety_out  Safety monitor outputs.
+ * @param hv_out  HV state outputs.
+ * @param mcu_sys_out  MCU system outputs.
+ * @param aux_out  Auxiliary outputs.
  */
 void vcu_can_codec_tx_50ms(vcu_can_rx_state_t *st,
                            const vcu_safety_out_t *safety_out,
@@ -1155,12 +1156,10 @@ void vcu_can_codec_tx_50ms(vcu_can_rx_state_t *st,
 }
 
 /**
- * @brief   Pack validated application signals into wire-format CAN/UDS bytes in vcu_can_codec_tx_100ms.
- * @details Clamps physical values to DBC raw bit-width limits and clears reserved bits to zero before transmission.
- *          Traceability: [REQ-DIAG-003] [REQ-TRQ-006]
- * @param   st               Module persistent runtime context (must be non-NULL).
- * @param   thermal_out      Validated input/state parameter.
- * @param   chg_out          Validated input/state parameter.
+ * @brief Transmit the 100 ms frames, including WPTC1/WPTC2 heater commands 0x18F00A27/0x18F00B27 on
+ *        CAN_CTRL_E (enable bit, power 0.1 kW/bit, outlet temperature 1 degC/bit offset -40).
+ * @param st  Codec state.
+ * @param thermal_out  Thermal outputs.
  */
 void vcu_can_codec_tx_100ms(vcu_can_rx_state_t *st,
                             const vcu_thermal_out_t *thermal_out,
