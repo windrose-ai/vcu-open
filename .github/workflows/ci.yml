@@ -27,10 +27,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install gcc, make, cppcheck, python3
+      - name: Install gcc, make, python3 and cppcheck 2.17.1
         run: |
           sudo apt-get update
-          sudo apt-get install -y gcc make cppcheck python3
+          sudo apt-get install -y gcc g++ make python3
+          # ubuntu-latest (26.04) ships cppcheck 2.19.0, which reports a false
+          # arrayIndexOutOfBounds on the bounded DTC blob loop. Pin the locally
+          # verified Cppcheck 2.17.1 instead.
+          curl -fsSL -o /tmp/cppcheck-2.17.1.tar.gz https://github.com/danmar/cppcheck/archive/refs/tags/2.17.1.tar.gz
+          mkdir -p /tmp/cppcheck-src
+          tar -xzf /tmp/cppcheck-2.17.1.tar.gz -C /tmp/cppcheck-src --strip-components=1
+          make -C /tmp/cppcheck-src -j"$(nproc)" MATCHCOMPILER=yes FILESDIR=/usr/local/share/cppcheck
+          sudo make -C /tmp/cppcheck-src install FILESDIR=/usr/local/share/cppcheck
+          cppcheck --version
+          cppcheck --version | grep -q 'Cppcheck 2.17.1'
 
       - name: Tool versions
         run: |
