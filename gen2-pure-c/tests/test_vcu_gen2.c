@@ -844,7 +844,7 @@ static void test_thermal_aux_uds_can_and_main(void)
         uint8_t stored[VCU_NVM_SW_LEN];
         uint8_t expect_f195[14];
         vcu_sw_version_fill_f195(expect_f195);
-        ASSERT_TRUE(strcmp(VCU_SW_VERSION, "v2027.01.01.1") == 0 &&
+        ASSERT_TRUE(strcmp(VCU_SW_VERSION, "v2027.01.02.0") == 0 &&
                     id_wp != NULL && strcmp(id_wp->f195_sw_str, VCU_SW_VERSION) == 0,
                     "Identity: worldwide configuration matches VCU_SW_VERSION");
         (void)memcpy(stale, "V01.01.03L    ", sizeof(stale)); /* simulated stale EEPROM */

@@ -205,7 +205,7 @@ bool vcu_diag_uds_exec_routine(uint16_t rid, uint8_t subfn, uint8_t *out_status)
 /**
  * @brief Run a routine (0x31) with option data: programming checks, supplier-detect reset, HVIL
  *        self-test, charge-gun live read, NVM verify, workshop HV on/off, and the protected diagnostic
- *        bridge routines 0xF0B0/0xF0B1.
+ *        bridge routines 0xF0B0/0xF0B1 (flash/write) and 0xF0B2/0xF0B3 (read-only).
  * @param rid  Routine ID.
  * @param subfn  1 start, 2 stop, 3 request results.
  * @param opt_data  Option record.

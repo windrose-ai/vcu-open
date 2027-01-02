@@ -1549,7 +1549,7 @@ void vcu_diag_uds_on_s3_timeout(void)
 /**
  * @brief Run a routine (0x31) with option data: programming checks, supplier-detect reset, HVIL
  *        self-test, charge-gun live read, NVM verify, workshop HV on/off, and the protected diagnostic
- *        bridge routines 0xF0B0/0xF0B1.
+ *        bridge routines 0xF0B0/0xF0B1 (flash/write) and 0xF0B2/0xF0B3 (read-only).
  * @param rid  Routine ID.
  * @param subfn  1 start, 2 stop, 3 request results.
  * @param opt_data  Option record.
@@ -1642,6 +1642,109 @@ bool vcu_diag_uds_exec_routine_ex(uint16_t rid, uint8_t subfn,
                                ? (((uint32_t)opt_data[10] << 8U) | (uint32_t)opt_data[11])
                                : 0U);
             if (!vcu_uds_bridge_enable_generic(&gcfg, sess_ok, sec_ok, &nrc)) {
+                if (out_nrc != NULL) { *out_nrc = nrc; }
+                return false;
+            }
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                out_resp[0] = 0x00U;
+                out_resp[1] = (uint8_t)gcfg.downstream_ch;
+                out_resp[2] = gcfg.flags;
+                *out_resp_len = 3U;
+            }
+            return true;
+        }
+        if (subfn == 0x02U) {
+            vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                out_resp[0] = 0x00U;
+                *out_resp_len = 1U;
+            }
+            return true;
+        }
+        if (subfn == 0x03U) {
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                *out_resp_len = vcu_uds_bridge_format_status(out_resp, 4U);
+            }
+            return true;
+        }
+        if (out_nrc != NULL) { *out_nrc = 0x12U; }
+        return false;
+    }
+
+    /* Named-preset read-only UDS bridge (0xF0B2). Same option record as F0 B0. */
+    if (rid == VCU_UDS_RID_DIAG_BRIDGE_RO) {
+        g_srv.last_rid = rid;
+        if (subfn == 0x01U) {
+            bool sess_ok = g_srv.bridge_lib_linked || (g_srv.session == VCU_UDS_SESS_EXTENDED);
+            bool sec_ok  = g_srv.bridge_lib_linked || (g_srv.sec_level >= VCU_UDS_SEC_LEVEL1);
+            uint16_t lease_s = 0U;
+            uint8_t nrc = 0U;
+            vcu_bridge_stats_t bs;
+            if ((opt_data == NULL) || (opt_len < 1U)) {
+                if (out_nrc != NULL) { *out_nrc = 0x13U; }
+                return false;
+            }
+            if (opt_len >= 3U) {
+                lease_s = (uint16_t)(((uint16_t)opt_data[1] << 8U) | opt_data[2]);
+            }
+            if (!vcu_uds_bridge_enable_readonly(opt_data[0], sess_ok, sec_ok, lease_s, &nrc)) {
+                if (out_nrc != NULL) { *out_nrc = nrc; }
+                return false;
+            }
+            vcu_uds_bridge_get_stats(&bs);
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                out_resp[0] = 0x00U;
+                out_resp[1] = bs.target_index;
+                out_resp[2] = bs.target_sa;
+                *out_resp_len = 3U;
+            }
+            return true;
+        }
+        if (subfn == 0x02U) {
+            vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                out_resp[0] = 0x00U;
+                *out_resp_len = 1U;
+            }
+            return true;
+        }
+        if (subfn == 0x03U) {
+            if ((out_resp != NULL) && (out_resp_len != NULL)) {
+                *out_resp_len = vcu_uds_bridge_format_status(out_resp, 4U);
+            }
+            return true;
+        }
+        if (out_nrc != NULL) { *out_nrc = 0x12U; }
+        return false;
+    }
+
+    /* Generic physical-channel read-only UDS bridge (0xF0B3). Same option record as F0 B1. */
+    if (rid == VCU_UDS_RID_DIAG_BRIDGE_GENERIC_RO) {
+        g_srv.last_rid = rid;
+        if (subfn == 0x01U) {
+            bool sess_ok = g_srv.bridge_lib_linked || (g_srv.session == VCU_UDS_SESS_EXTENDED);
+            bool sec_ok  = g_srv.bridge_lib_linked || (g_srv.sec_level >= VCU_UDS_SEC_LEVEL1);
+            vcu_bridge_generic_cfg_t gcfg;
+            uint8_t nrc = 0U;
+            if ((opt_data == NULL) || (opt_len < 10U)) {
+                if (out_nrc != NULL) { *out_nrc = 0x13U; }
+                return false;
+            }
+            (void)memset(&gcfg, 0, sizeof(gcfg));
+            gcfg.downstream_ch = (vcu_can_ctrl_t)opt_data[0];
+            gcfg.req_id = ((uint32_t)opt_data[1] << 24U) |
+                          ((uint32_t)opt_data[2] << 16U) |
+                          ((uint32_t)opt_data[3] << 8U)  |
+                          (uint32_t)opt_data[4];
+            gcfg.resp_id = ((uint32_t)opt_data[5] << 24U) |
+                           ((uint32_t)opt_data[6] << 16U) |
+                           ((uint32_t)opt_data[7] << 8U)  |
+                           (uint32_t)opt_data[8];
+            gcfg.flags   = opt_data[9];
+            gcfg.lease_s = (uint16_t)((opt_len >= 12U)
+                               ? (((uint32_t)opt_data[10] << 8U) | (uint32_t)opt_data[11])
+                               : 0U);
+            if (!vcu_uds_bridge_enable_generic_readonly(&gcfg, sess_ok, sec_ok, &nrc)) {
                 if (out_nrc != NULL) { *out_nrc = nrc; }
                 return false;
             }

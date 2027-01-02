@@ -19,26 +19,40 @@
  *   - Aux HV / Thermal bus   : VCU_CAN_CTRL_E (ch 4, PCAN3,  500k Classic)   -> PDU, DCDC1/2, DCAC, DCDC_H/OIL1, FCU_2, HPF_2, WPTC1/2
  *   - Battery Pack bus       : VCU_CAN_CTRL_F (ch 5, PCAN2,  500k Classic)   -> CMU1..6, BDU, FCU_1, HCU, HPF_1
  *
- * Modes supported (both enforce identical hard safety interlocks):
- *   1. Named Preset Mode (0x31 01/02/03 F0 B0) — 100% backward-compatible with
- *      v2026.12.30.6 indices 0x01..0x0D, expanded to 27 named ECUs (0x01..0x1B).
- *   2. Generic Physical-Channel Mode (0x31 01/02/03 F0 B1) — bridges ANY
+ * Modes supported:
+ *   1. Named Preset flash/write Mode (0x31 01/02/03 F0 B0) — 100% backward-compatible
+ *      with v2026.12.30.6 indices 0x01..0x0D, expanded to 27 named ECUs (0x01..0x1B).
+ *   2. Generic Physical-Channel flash/write Mode (0x31 01/02/03 F0 B1) — bridges ANY
  *      (downstream_ch in {1..5}, req_can_id, resp_can_id, flags) supporting both
  *      Classic CAN (<=8 B) and CAN-FD (<=64 B, optional BRS) bidirectionally.
+ *   3. Named Preset read-only Mode (0x31 01/02/03 F0 B2) — same target encoding as
+ *      F0 B0; may run while the vehicle is driving; forwards only read services.
+ *   4. Generic Physical-Channel read-only Mode (0x31 01/02/03 F0 B3) — same option
+ *      record as F0 B1; may run while driving; forwards only read services.
  *
- * Safety contract (non-negotiable):
- *   1. Entry requires Extended Diagnostic Session (0x10 03) + UDS Security
- *      Access Level 1 (0x27 01/02) unlocked.
- *   2. Entry AND continuous operation require verified standstill
+ * Existing tools that open/query/close F0 B0 and F0 B1 keep the flash/write contract.
+ *
+ * Shared entry gates (both modes):
+ *   Extended Diagnostic Session (0x10 03) + UDS Security Access Level 1 (0x27 01/02).
+ *
+ * Flash/write safety contract (F0 B0 / F0 B1, non-negotiable):
+ *   1. Entry AND continuous operation require verified standstill
  *      (|veh_speed_kmh| <= 0.5 km/h), Neutral/Park gear, EPB applied, and no
  *      driver propulsion request.
- *   3. While active, VCU forces all motor torque commands to 0 Nm and drive
+ *   2. While active, VCU forces all motor torque commands to 0 Nm and drive
  *      enable to false (enforced in vcu_main.c).
- *   4. VCU's own UDS IDs (0x18DA27F1 / 0x18DAF127 / 0x18DBFFF1) and CAN_CTRL_A
- *      loopback (ch 0) are HARD-FORBIDDEN so the tester can always send 0x3E
- *      TesterPresent, query status, or stop the bridge.
- *   5. Inactivity beyond the lease timeout (default 5,000 ms) or S3 timeout
- *      automatically disables the bridge and restores normal idle state.
+ *
+ * Read-only contract (F0 B2 / F0 B3):
+ *   1. Standstill, Neutral/Park, EPB and "no propulsion request" are NOT required.
+ *   2. Torque is NOT forced to 0 Nm; drive remains enabled.
+ *   3. Downstream requests are filtered to the documented read-service allowlist.
+ *
+ * Always:
+ *   VCU's own UDS IDs (0x18DA27F1 / 0x18DAF127 / 0x18DBFFF1) and CAN_CTRL_A
+ *   loopback (ch 0) are HARD-FORBIDDEN so the tester can always send 0x3E
+ *   TesterPresent, query status, or stop the bridge.
+ *   Inactivity beyond the lease timeout (default 5,000 ms) or S3 timeout
+ *   automatically disables the bridge and restores normal idle state.
  */
 #ifndef VCU_UDS_BRIDGE_H
 #define VCU_UDS_BRIDGE_H
@@ -51,6 +65,15 @@
 
 /** UDS Routine Identifier (Service 0x31) for protected generic physical-channel bridge. */
 #define VCU_UDS_RID_DIAG_BRIDGE_GENERIC  (0xF0B1U)
+
+/** UDS Routine Identifier (Service 0x31) for named-preset read-only bridge. */
+#define VCU_UDS_RID_DIAG_BRIDGE_RO       (0xF0B2U)
+
+/** UDS Routine Identifier (Service 0x31) for generic physical-channel read-only bridge. */
+#define VCU_UDS_RID_DIAG_BRIDGE_GENERIC_RO (0xF0B3U)
+
+/** NRC returned to the tester when read-only mode drops a non-allowlisted SID. */
+#define VCU_BRIDGE_RO_REJECT_NRC         (0x31U)
 
 /** Number of named preset downstream ECUs across CAN_CTRL_B..CAN_CTRL_F. */
 #define VCU_BRIDGE_ECU_COUNT             (27U)
@@ -91,8 +114,14 @@
 /** Bridge lifecycle state. */
 typedef enum {
     VCU_BRIDGE_ST_IDLE   = 0U, /**< Inactive: zero frames bridged, normal drive allowed */
-    VCU_BRIDGE_ST_ACTIVE = 1U  /**< Active: target ECU/channel bridged, drive strictly disabled */
+    VCU_BRIDGE_ST_ACTIVE = 1U  /**< Active: target ECU/channel bridged */
 } vcu_uds_bridge_state_t;
+
+/** Bridge access mode selected by the opening routine. */
+typedef enum {
+    VCU_BRIDGE_MODE_FLASH     = 0U, /**< F0 B0/B1: writes/flashing allowed, drive disabled */
+    VCU_BRIDGE_MODE_READ_ONLY = 1U  /**< F0 B2/B3: read services only, drive allowed */
+} vcu_uds_bridge_mode_t;
 
 /** Reason recorded when the bridge exits or aborts. */
 typedef enum {
@@ -137,7 +166,8 @@ typedef struct {
 typedef struct {
     vcu_uds_bridge_state_t state;
     vcu_uds_bridge_abort_t last_abort;
-    bool                   generic_mode;       /**< True if active via 0xF0B1 generic mode */
+    bool                   generic_mode;       /**< True if active via 0xF0B1/F0B3 generic mode */
+    bool                   read_only;          /**< True if active in read-only mode (F0 B2/B3) */
     uint8_t                target_index;       /**< Active 1-based index, 0xFF generic, 0 idle */
     uint8_t                target_sa;          /**< Active ECU SA (0 if idle or generic) */
     vcu_can_ctrl_t         target_ctrl;        /**< Active downstream CAN channel (1..5) */
@@ -155,6 +185,7 @@ typedef struct {
     uint32_t               n_bs_timeout_count; /**< Transfers aborted by N_Bs FC timeout */
     uint32_t               tx_retry_count;     /**< BSW TX busy retries (backpressure) */
     uint32_t               dropped_frames;     /**< Frames dropped due to FIFO overflow */
+    uint32_t               rejected_sids;      /**< Read-only SID filter rejections */
     uint32_t               watchdog_kicks;     /**< 1 ms watchdog service ticks while active */
 } vcu_bridge_stats_t;
 
@@ -188,7 +219,7 @@ void vcu_uds_bridge_update_safety(const vcu_bridge_safety_t *safety);
 bool vcu_uds_bridge_channel_supports_canfd(vcu_can_ctrl_t ctrl);
 
 /**
- * @brief Enable the named-preset diagnostic bridge (0x31 01 F0 B0) after checking extended session,
+ * @brief Enable the named-preset flash/write bridge (0x31 01 F0 B0) after checking extended session,
  *        security unlock, safety interlocks and target validity.
  * @param target_code  Preset target.
  * @param session_ext  Extended session active.
@@ -203,14 +234,33 @@ bool vcu_uds_bridge_enable(uint8_t target_code,
                            uint8_t *out_nrc);
 
 /**
- * @brief Enable the generic physical-channel bridge (0x31 01 F0 B1) with the same safety gates, and
- *        reject CAN_CTRL_A, VCU own UDS IDs and equal request/response IDs.
+ * @brief Enable the named-preset read-only bridge (0x31 01 F0 B2). Session and security still apply;
+ *        standstill / Neutral / EPB / propulsion gates do not.
+ */
+bool vcu_uds_bridge_enable_readonly(uint8_t target_code,
+                                    bool session_ext,
+                                    bool sec_unlocked,
+                                    uint16_t lease_s,
+                                    uint8_t *out_nrc);
+
+/**
+ * @brief Enable the generic physical-channel flash/write bridge (0x31 01 F0 B1) with the same safety
+ *        gates, and reject CAN_CTRL_A, VCU own UDS IDs and equal request/response IDs.
  * @return true if enabled.
  */
 bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
                                    bool session_ext,
                                    bool sec_unlocked,
                                    uint8_t *out_nrc);
+
+/**
+ * @brief Enable the generic physical-channel read-only bridge (0x31 01 F0 B3). Same ID/channel checks
+ *        as F0 B1; standstill interlocks are not applied.
+ */
+bool vcu_uds_bridge_enable_generic_readonly(const vcu_bridge_generic_cfg_t *cfg,
+                                            bool session_ext,
+                                            bool sec_unlocked,
+                                            uint8_t *out_nrc);
 
 /**
  * @brief Disable the bridge, clear queues and record the abort reason.
@@ -239,10 +289,30 @@ bool vcu_uds_bridge_on_can_rx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
 void vcu_uds_bridge_step_1ms(void);
 
 /**
- * @brief Return whether the bridge is active (main uses this to clamp torque to 0).
+ * @brief Return whether the bridge is active in either flash/write or read-only mode.
  * @return true if active.
  */
 bool vcu_uds_bridge_is_active(void);
+
+/**
+ * @brief Return whether the active bridge is the read-only mode.
+ * @return true if read-only mode is active.
+ */
+bool vcu_uds_bridge_is_read_only(void);
+
+/**
+ * @brief Return whether vcu_main must force 0 Nm and disable drive.
+ *        True only while the flash/write bridge is active.
+ * @return true if drive must be disabled.
+ */
+bool vcu_uds_bridge_requires_drive_disable(void);
+
+/**
+ * @brief Tell whether a UDS SID may be forwarded while read-only mode is active.
+ * @param sid  ISO 14229 service identifier.
+ * @return true if the SID is on the read-only allowlist.
+ */
+bool vcu_uds_bridge_readonly_sid_allowed(uint8_t sid);
 
 /**
  * @brief Copy bridge statistics and state.
@@ -258,7 +328,7 @@ void vcu_uds_bridge_get_stats(vcu_bridge_stats_t *out);
 const vcu_bridge_ecu_desc_t *vcu_uds_bridge_lookup_ecu(uint8_t target_code);
 
 /**
- * @brief Format the 3-byte bridge status for 0x31 03 F0 B0/B1: state, target index, last abort reason.
+ * @brief Format the 3-byte bridge status for 0x31 03 F0 B0/B1/B2/B3: state, target index, last abort reason.
  * @param out  Output buffer.
  * @param max_len  Buffer size.
  * @return Bytes written (3), or 0 if too small.
