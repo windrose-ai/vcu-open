@@ -101,15 +101,4 @@ void vcu_shift_ctx_init(vcu_shift_ctx_t *ctx);
  */
 void vcu_shift_ctx_step_10ms(vcu_shift_ctx_t *ctx, const vcu_shift_in_t *in, vcu_shift_out_t *out);
 
-/**
- * @brief Initialise the default shift context.
- */
-void vcu_shift_init(void);
-/**
- * @brief Run the 10 ms shift logic on the default shift context.
- * @param in  Shift inputs.
- * @param out  Shift outputs.
- */
-void vcu_shift_step_10ms(const vcu_shift_in_t *in, vcu_shift_out_t *out);
-
 #endif /* VCU_SHIFT_TCU_H */

@@ -63,9 +63,6 @@
  * per-motor share (~500 Nm wheel) ramps out in ~0.4 s without a step. */
 #define VCU_MCU_ISO_RAMP_NM_S          (1200.0f) /* Wheel Nm/s fault isolation ramp (v2026.12.31.2: pre-.1 value) */
 
-static vcu_mcu_ctrl_ctx_t g_default_mcu_ctx;
-static bool               g_default_mcu_inited = false;
-
 /**
  * @brief Return the default speed command limit of a motor: MCU1/MCU4 10000 rpm, MCU2/MCU3 10000 rpm.
  * @param idx  Motor index.
@@ -853,47 +850,4 @@ void vcu_mcu_ctrl_step_10ms(vcu_mcu_ctrl_ctx_t *ctx,
     }
 
     ctx->prev_total_wheel_nm = sys_out->delivered_wheel_trq_nm;
-}
-
-/**
- * @brief Initialise the default MCU controller context with one variant for all motors.
- * @param variant  MCU variant.
- */
-void vcu_mcu_ctrl_init(vcu_mcu_variant_t variant)
-{
-    vcu_mcu_brand_t cfg[VCU_MCU_COUNT];
-    uint32_t i;
-    for (i = 0U; i < VCU_MCU_COUNT; i++) {
-        cfg[i] = variant;
-    }
-    vcu_mcu_ctrl_ctx_init(&g_default_mcu_ctx, cfg);
-    g_default_mcu_inited = true;
-}
-
-/**
- * @brief Distribute torque using the default MCU controller context (wrapper of vcu_mcu_ctrl_step_10ms).
- * @param total_wheel_trq_nm  Total wheel torque in Nm.
- * @param gear  Logical gear.
- * @param fb  Motor feedback.
- * @param cmd  Motor commands.
- */
-void vcu_mcu_ctrl_distribute_10ms(float total_wheel_trq_nm, vcu_gear_t gear,
-                                  const vcu_mcu_fb_t fb[VCU_MCU_COUNT],
-                                  vcu_mcu_cmd_t cmd[VCU_MCU_COUNT])
-{
-    vcu_mcu_sys_in_t  sys_in;
-    vcu_mcu_sys_out_t sys_out;
-
-    if (!g_default_mcu_inited) {
-        vcu_mcu_ctrl_init(VCU_MCU_BRAND_GREBO_GLB);
-    }
-    sys_in.hvil_closed           = true;
-    sys_in.hv_bus_short          = false;
-    sys_in.contactor_tripped     = false;
-    sys_in.shift_2gear_cut_active = false;
-    sys_in.veh_speed_kmh         = 0.0f;
-    sys_in.dt_ms                 = VCU_DT_10MS_U16;
-
-    vcu_mcu_ctrl_step_10ms(&g_default_mcu_ctx, total_wheel_trq_nm, gear,
-                           &sys_in, fb, cmd, &sys_out);
 }
