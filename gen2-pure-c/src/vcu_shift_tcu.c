@@ -31,8 +31,6 @@
 #define VCU_SYNC_RPM_TOLERANCE       (80.0f) /* Allowed motor speed error to finish speed sync, rpm */
 #define VCU_SHIFT_RESTORE_MS         (100U) /* Torque restore duration after gear engage, ms */
 
-static vcu_shift_ctx_t g_default_shift_ctx;
-
 /**
  * @brief Compute the motor speed that matches the vehicle speed in a target 2-speed gear:
  *        wheel rpm = speed / wheel circumference, times the target gear ratio. Speed clamped to 0..120 km/h.
@@ -316,22 +314,4 @@ void vcu_shift_ctx_step_10ms(vcu_shift_ctx_t *ctx, const vcu_shift_in_t *in, vcu
     out->tcu_target_gear_cmd = (ctx->logic_gear == VCU_GEAR_N) ? 0U :
                                ((ctx->phase == VCU_2G_PHASE_NEUTRAL) ? 0U : ctx->target_2gear);
     out->phase               = ctx->phase;
-}
-
-/**
- * @brief Initialise the default shift context.
- */
-void vcu_shift_init(void)
-{
-    vcu_shift_ctx_init(&g_default_shift_ctx);
-}
-
-/**
- * @brief Run the 10 ms shift logic on the default shift context.
- * @param in  Shift inputs.
- * @param out  Shift outputs.
- */
-void vcu_shift_step_10ms(const vcu_shift_in_t *in, vcu_shift_out_t *out)
-{
-    vcu_shift_ctx_step_10ms(&g_default_shift_ctx, in, out);
 }

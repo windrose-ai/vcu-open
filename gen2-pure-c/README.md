@@ -15,8 +15,8 @@ I skipped MATLAB/Simulink completely and rewrote the entire **Windrose Gen 2 VCU
 
 | Metric | Legacy MATLAB/Simulink Export | Windrose Gen 2 Pure C99 (Open-Source) | Reduction |
 |---|---:|---:|---:|
-| Core C source (`.c`) | 171,849 lines (1 file) | **15,024 lines** (25 modules) | **-91.3%** |
-| Total application code (`.c` + `.h`) | 191,505 lines | **19,827 lines** (55 files) | **-89.6%** |
+| Core C source (`.c`) | 171,849 lines (1 file) | **14,958 lines** (25 modules) | **-91.3%** |
+| Total application code (`.c` + `.h`) | 191,505 lines | **19,734 lines** (55 files) | **-89.7%** |
 | Independent host unit & E2E tests | — | **9,163 lines** (unit tests **1041/1041**, ASan/UBSan clean) | — |
 | Compiler strictness | Auto-generated warnings | `-O2 -std=c99 -Wall -Wextra -Werror` (0 warnings) | — |
 
@@ -38,14 +38,14 @@ A core design mandate for Windrose Gen 2 VCU is **never being locked into a sing
 | `src/vcu_can_codec.c` | 1236 | Zero-allocation CAN / CAN-FD signal packing & unpacking |
 | `src/vcu_can_c7_diag.c` | 1002 | Compact diagnostic summary telemetry frames |
 | `src/vcu_charge_gun_detect.c` | 899 | Dual-port charge gun detection, state machine & interlocks |
-| `src/vcu_mcu_ctrl.c` | 899 | **Hardware-agnostic multi-brand MCU controller** (2/3/4-motor dispatch, clamps, isolation) |
+| `src/vcu_mcu_ctrl.c` | 853 | **Hardware-agnostic multi-brand MCU controller** (2/3/4-motor dispatch, clamps, isolation) |
 | `src/vcu_torque_arb.c` | 1053 | Driver pedal, brake-override, 10 km/h reverse cap, torque arbitration & smoothing |
 | `src/vcu_uds_bridge.c` | 942 | UDS-over-CAN-FD transport bridge & ISO-TP handling |
 | `src/vcu_adaptive_cfg.c` | 715 | Unified global configuration word (`0xF010`) & regional speed-limiter table |
 | `src/vcu_dc_charge.c` | 701 | High-voltage DC fast-charging state machine & power coordination |
 | `src/vcu_nvm_eeprom.c` | 655 | Non-volatile memory / EEPROM layout with CRC protection |
 | `src/vcu_can_passthrough.c` | 546 | Safe raw CAN frame passthrough & diagnostic routing |
-| `src/vcu_shift_tcu.c` | 337 | Dual-axle transmission (TCU) gear-shift coordination & CRC8 protection |
+| `src/vcu_shift_tcu.c` | 317 | Dual-axle transmission (TCU) gear-shift coordination & CRC8 protection |
 | `src/vcu_brand_cfg.c` | 390 | **Multi-brand MCU & peer hardware profile table** + conflict/robustness policy |
 | `src/vcu_safety_mon.c` | 307 | Safety supervisor: HV interlock, pedal plausibility, fault escalation & limp-home |
 | `src/vcu_can_if.c` | 385 | Abstract CAN / CAN-FD hardware interface |
@@ -72,8 +72,8 @@ make test_asan test_e2e_asan test_c7_passthrough_asan test_uds_bridge_asan
 
 ### Documentation coverage (v2027.01.01.1)
 
-- Function definitions in src/*.c: **339/339 (100%)**, including **139/139** static functions.
-- Public API declarations in include/*.h: **212/212 (100%)**.
+- Function definitions in src/*.c: **335/335 (100%)**, including **139/139** static functions.
+- Public API declarations in include/*.h: **208/208 (100%)**.
 - Key object-like calibration/config macros: **538/538 (100%)**.
 - Host/SIL tests of v2027.01.01.1 pass. HIL and real-truck validation of v2027.01.01.1 are still ahead.
 
@@ -94,7 +94,7 @@ To protect production fleet security and third-party intellectual property, this
 
 我直接跳过 MATLAB/Simulink，在 **48 小时**内用干净、可审计的**纯 ISO C99** 从零重写了 **Windrose Gen 2 VCU** 应用层软件：
 
-- **代码体量精简 92% 以上**：核心 C 源码为 **15,024 行**（25 个模块），含头文件共 **19,827 行**（55 个文件），并配套 **9,163 行**独立主机测试（单元测试 **1041/1041** 通过，`-Wall -Wextra -Werror` 零警告，ASan/UBSan 零报错）。
+- **代码体量精简 92% 以上**：核心 C 源码为 **14,958 行**（25 个模块），含头文件共 **19,734 行**（55 个文件），并配套 **9,163 行**独立主机测试（单元测试 **1041/1041** 通过，`-Wall -Wextra -Werror` 零警告，ASan/UBSan 零报错）。
 - **硬件无关、支持多品牌电机控制器（MCU）**：通过 `vcu_brand_cfg.c` 与 `vcu_mcu_ctrl.c` 构建干净的硬件抽象层，原生支持多品牌 MCU 配置表与可扩展通用适配，**不挑硬件、向后兼容现有车队老硬件**，让不同配置、不同市场的车辆统一运行同一套全球软件镜像（`Windrose_VCU_Gen2_Global_v...`）。
 - **安全优先与全球统一**：默认失效安全（配置冲突或非法品牌立即隔离扭矩）、支持 2/3/4 电机灵活配置与单电机解耦、倒车 10 km/h 限速、制动优先、双枪直流快充及全球法规限速表。
 
@@ -113,4 +113,4 @@ To protect production fleet security and third-party intellectual property, this
 - **Bidirectional Requirements Traceability**: 24 / 24 (100.0%) automated traceability from `REQ-PWR/TRQ/SAFE/DIAG/NVM/WDT-*` to `src/*.c` and `tests/*.c` via `tools/gen_traceability.py` ([Traceability Matrix](docs/REQUIREMENTS_TRACEABILITY.md)).
 - **Automated FMEA Single-Point Fault Injection**: 12 / 12 PASS across pedal short/open/mismatch, BOA, CAN timeout & CRC8 corruption, single MCU dropout, HVIL open, 24V undervoltage, charge-gun interlock, EEPROM F195 immutability, scheduler/HAL clamping, and L1 runaway/NaN caught by EGAS L2 ([Fault Injection Report](docs/FAULT_INJECTION_REPORT.md)).
 - **Statement & Branch Coverage (`gcov`)**: 84.70% statement coverage (6205/7326) and 91.03% branches executed (4681/5142) across all 25 pure-C modules; 96.97% statement / 100.00% branches executed on `vcu_safety_monitor.c`, 98.38% on `vcu_main.c`, 96.05% on `vcu_torque_arb.c` ([Coverage Report](docs/COVERAGE_REPORT.md)).
-- **Documentation Quality**: 32.12% Doxygen & safety-rationale comment density (6,368 comment lines / 19,827 total lines) across `src/*.c` and `include/*.h`. Function documentation is 339/339 (100%), public interface declarations in `include/*.h` are 212/212 (100%), and key object-like parameter macros are 538/538 (100%).
+- **Documentation Quality**: 32.08% Doxygen & safety-rationale comment density (6,330 comment lines / 19,734 total lines) across `src/*.c` and `include/*.h`. Function documentation is 335/335 (100%), public interface declarations in `include/*.h` are 208/208 (100%), and key object-like parameter macros are 538/538 (100%).

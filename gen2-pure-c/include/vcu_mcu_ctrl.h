@@ -161,20 +161,4 @@ void vcu_mcu_ctrl_step_10ms(vcu_mcu_ctrl_ctx_t *ctx,
                             vcu_mcu_cmd_t cmd[VCU_MCU_COUNT],
                             vcu_mcu_sys_out_t *sys_out);
 
-/**
- * @brief Initialise the default MCU controller context with one variant for all motors.
- * @param variant  MCU variant.
- */
-void vcu_mcu_ctrl_init(vcu_mcu_variant_t variant);
-/**
- * @brief Distribute torque using the default MCU controller context (wrapper of vcu_mcu_ctrl_step_10ms).
- * @param total_wheel_trq_nm  Total wheel torque in Nm.
- * @param gear  Logical gear.
- * @param fb  Motor feedback.
- * @param cmd  Motor commands.
- */
-void vcu_mcu_ctrl_distribute_10ms(float total_wheel_trq_nm, vcu_gear_t gear,
-                                  const vcu_mcu_fb_t fb[VCU_MCU_COUNT],
-                                  vcu_mcu_cmd_t cmd[VCU_MCU_COUNT]);
-
 #endif /* VCU_MCU_CTRL_H */
