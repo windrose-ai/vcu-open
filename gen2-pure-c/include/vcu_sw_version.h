@@ -10,7 +10,7 @@
  * (.0, .1, .2, ...). F195 remains 14 bytes, padded with ASCII spaces.
  * Build script tools/link_tc297_bsw.py derives the HEX filename, BUILD_INFO
  * and config/vcu_sw_identity.json from this single definition. */
-#define VCU_SW_VERSION "v2027.01.01.1"
+#define VCU_SW_VERSION "v2027.01.02.0"
 
 typedef char vcu_sw_version_fits_f195[((sizeof(VCU_SW_VERSION) - 1U) <= 14U) ? 1 : -1];
 

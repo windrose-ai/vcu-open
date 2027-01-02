@@ -15,6 +15,8 @@
 #include "vcu_can_codec.h"
 #include "vcu_can_c7_diag.h"
 #include "vcu_main.h"
+#include "vcu_hal_io.h"
+#include "vcu_nvm_eeprom.h"
 
 static int g_pass = 0;
 static int g_fail = 0;
@@ -232,6 +234,8 @@ static void test_runtime_interlocks_and_torque_clamp(void)
         s = parked_safety();
         vcu_uds_bridge_update_safety(&s);
         CHECK(vcu_uds_bridge_enable(0x01U, true, true, 0U, NULL), "Enable bridge in vcu_main");
+        CHECK(vcu_uds_bridge_requires_drive_disable(),
+              "Flash/write bridge requests drive disable");
         vcu_main_dispatch_task(VCU_TASK_L10MS);
         rt = vcu_main_get_runtime();
         for (m = 0U; m < VCU_MCU_COUNT; m++) {
@@ -791,6 +795,343 @@ static void test_generic_channel_bridge_classic_and_canfd(void)
     }
 }
 
+static vcu_bridge_safety_t moving_safety(void)
+{
+    vcu_bridge_safety_t s;
+    s.veh_speed_kmh   = 32.0f;
+    s.logic_gear      = VCU_GEAR_D;
+    s.epb_applied     = false;
+    s.drive_requested = true;
+    return s;
+}
+
+static void push_classic(vcu_can_ctrl_t ctrl, uint32_t id, const uint8_t *d, uint8_t dlc)
+{
+    vcu_can_frame_t f;
+    (void)memset(&f, 0, sizeof(f));
+    f.id = id;
+    f.extended = true;
+    f.canfd = false;
+    f.dlc = dlc;
+    (void)memcpy(f.data, d, dlc);
+    (void)vcu_can_if_rx_push(ctrl, &f);
+}
+
+static void inject_drive_bus(float speed_kmh, uint8_t raw_gear, bool brake, bool epb)
+{
+    uint8_t d[8];
+    uint32_t i;
+
+    (void)memset(d, 0, 8);
+    d[1] = 0x01U;
+    d[5] = 80U;
+    d[7] = 98U;
+    push_classic(VCU_CAN_CTRL_F, VCU_CAN_ID_CMU1_STS, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[1] = 68U;
+    d[3] = 62U;
+    vcu_can_pack_u16_le(d, 5U, 6500U);
+    push_classic(VCU_CAN_CTRL_F, VCU_CAN_ID_CMU1_TEMP_VOLT, d, 8U);
+
+    (void)memset(d, 0, 8);
+    vcu_can_pack_u16_le(d, 0U, (uint16_t)(speed_kmh * 256.0f + 0.5f));
+    push_classic(VCU_CAN_CTRL_A, VCU_CAN_ID_EBS_EBC2_SPD, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[0] = brake ? 0x40U : 0x00U;
+    d[1] = brake ? 100U : 0U;
+    push_classic(VCU_CAN_CTRL_A, VCU_CAN_ID_EBS_EBC1_BRK, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[2] = 100U;
+    d[3] = 100U;
+    push_classic(VCU_CAN_CTRL_A, VCU_CAN_ID_AIR1_PRESS, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[0] = epb ? 0x01U : 0x00U;
+    push_classic(VCU_CAN_CTRL_A, VCU_CAN_ID_EPB_STS, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[1] = (uint8_t)((raw_gear & 0x0FU) << 4U);
+    push_classic(VCU_CAN_CTRL_D, VCU_CAN_ID_GSM_GEAR, d, 8U);
+
+    (void)memset(d, 0, 8);
+    push_classic(VCU_CAN_CTRL_D, VCU_CAN_ID_TCU_SHIFT, d, 8U);
+
+    (void)memset(d, 0, 8);
+    d[2] = (uint8_t)(1U << 2U);
+    push_classic(VCU_CAN_CTRL_D, VCU_CAN_ID_TCU1_GEAR, d, 8U);
+
+    for (i = 0U; i < VCU_MCU_COUNT; i++) {
+        uint16_t raw_spd = (uint16_t)(((speed_kmh * 40.0f) + 16000.0f) * 2.0f + 0.5f);
+        uint16_t raw_trq = (uint16_t)((0.0f + 3000.0f) * 10.0f);
+        uint16_t raw_v   = (uint16_t)(645.0f * 2.0f + 0.5f);
+        (void)memset(d, 0, 8);
+        vcu_can_pack_u16_le(d, 2U, raw_spd);
+        vcu_can_pack_u16_le(d, 4U, raw_trq);
+        d[6] = 210U;
+        push_classic(VCU_CAN_CTRL_D, VCU_CAN_ID_MCU1_FB1 + i, d, 8U);
+
+        (void)memset(d, 0, 8);
+        d[1] = (uint8_t)((raw_v & 0x0FU) << 4U);
+        d[2] = (uint8_t)((raw_v >> 4U) & 0xFFU);
+        d[5] = 75U;
+        d[6] = 75U;
+        push_classic(VCU_CAN_CTRL_D, VCU_CAN_ID_MCU1_FB2 + i, d, 8U);
+    }
+}
+
+static void step_drive_10ms(float speed_kmh, uint8_t raw_gear, bool brake, bool epb)
+{
+    inject_drive_bus(speed_kmh, raw_gear, brake, epb);
+    vcu_main_dispatch_task(VCU_TASK_L1MS);
+    vcu_main_dispatch_task(VCU_TASK_L10MS);
+}
+
+/* ==================== Group 7: Read-only vs flash/write bridge modes ==================== */
+/* Requirements: [REQ-DIAG-004] */
+static void test_readonly_and_flash_bridge_modes(void)
+{
+    static const vcu_mcu_brand_t k_brands[VCU_MCU_COUNT] = {
+        VCU_MCU_BRAND_GREBO_GLB, VCU_MCU_BRAND_GREBO_GLB,
+        VCU_MCU_BRAND_GREBO_GLB, VCU_MCU_BRAND_GREBO_GLB
+    };
+    vcu_bridge_safety_t moving = moving_safety();
+    vcu_bridge_stats_t bs;
+    vcu_bridge_generic_cfg_t cfg;
+    vcu_can_frame_t req, resp, out;
+    uint8_t nrc = 0U;
+    uint32_t t;
+    uint32_t d_tx_before;
+    const vcu_asw_runtime_t *rt;
+    float drive_trq_nm;
+
+    CHECK(vcu_uds_bridge_readonly_sid_allowed(0x19U) &&
+          vcu_uds_bridge_readonly_sid_allowed(0x22U) &&
+          vcu_uds_bridge_readonly_sid_allowed(0x23U) &&
+          vcu_uds_bridge_readonly_sid_allowed(0x24U) &&
+          vcu_uds_bridge_readonly_sid_allowed(0x3EU),
+          "Read-only allowlist includes 0x19/0x22/0x23/0x24/0x3E");
+    CHECK(!vcu_uds_bridge_readonly_sid_allowed(0x10U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x11U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x14U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x27U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x28U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x2EU) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x2FU) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x31U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x34U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x36U) &&
+          !vcu_uds_bridge_readonly_sid_allowed(0x3DU),
+          "Read-only allowlist rejects session/reset/clear/SA/comm/write/IO/routine/flash");
+
+    /* Flash/write named bridge still rejects motion. */
+    vcu_can_if_init();
+    vcu_diag_uds_init();
+    vcu_uds_bridge_init();
+    vcu_uds_bridge_update_safety(&moving);
+    CHECK(!vcu_uds_bridge_enable(0x01U, true, true, 0U, &nrc) && (nrc == 0x22U),
+          "Flash/write F0B0 still rejects enable while moving (NRC 0x22)");
+    CHECK(!vcu_uds_bridge_enable_generic(&(vcu_bridge_generic_cfg_t){
+              VCU_CAN_CTRL_D, 0x18DA74F1UL, 0x18DAF174UL, VCU_BRIDGE_FLAG_EXTENDED, 0U
+          }, true, true, &nrc) && (nrc == 0x22U),
+          "Flash/write F0B1 still rejects enable while moving (NRC 0x22)");
+
+    /* Read-only named bridge opens while moving and does not abort on motion. */
+    CHECK(vcu_uds_bridge_enable_readonly(0x01U, true, true, 0U, &nrc) && (nrc == 0x00U),
+          "Read-only named bridge enables while moving");
+    vcu_uds_bridge_get_stats(&bs);
+    CHECK(vcu_uds_bridge_is_active() && vcu_uds_bridge_is_read_only() && bs.read_only &&
+          !vcu_uds_bridge_requires_drive_disable(),
+          "Read-only mode is active and does not request drive disable");
+    vcu_uds_bridge_update_safety(&moving);
+    for (t = 0U; t < 20U; t++) { vcu_uds_bridge_step_1ms(); }
+    CHECK(vcu_uds_bridge_is_active() && vcu_uds_bridge_is_read_only(),
+          "Read-only bridge stays active while speed/gear/EPB/drive would abort flash mode");
+
+    /* 0x22 ReadDataByIdentifier is forwarded MCU1. */
+    d_tx_before = vcu_can_if_get_tx_count(VCU_CAN_CTRL_D);
+    (void)memset(&req, 0, sizeof(req));
+    req.id = 0x18DA74F1UL; req.extended = true; req.canfd = true; req.dlc = 8U;
+    req.data[0] = 0x03U; req.data[1] = 0x22U; req.data[2] = 0xF1U; req.data[3] = 0x95U;
+    CHECK(vcu_uds_bridge_on_can_rx(VCU_CAN_CTRL_A, &req), "Read-only consumes 0x22 request");
+    vcu_uds_bridge_step_1ms();
+    CHECK((vcu_can_if_get_tx_count(VCU_CAN_CTRL_D) == d_tx_before + 1UL) &&
+          vcu_can_if_tx_peek_last(VCU_CAN_CTRL_D, 0x18DA74F1UL, &out) &&
+          (out.data[1] == 0x22U) && (out.data[2] == 0xF1U),
+          "Read-only forwards ReadDataByIdentifier 0x22 to MCU1");
+
+    /* 0x19 ReadDTCInformation is forwarded. */
+    d_tx_before = vcu_can_if_get_tx_count(VCU_CAN_CTRL_D);
+    req.data[0] = 0x03U; req.data[1] = 0x19U; req.data[2] = 0x02U; req.data[3] = 0xFFU;
+    CHECK(vcu_uds_bridge_on_can_rx(VCU_CAN_CTRL_A, &req), "Read-only consumes 0x19 request");
+    vcu_uds_bridge_step_1ms();
+    CHECK((vcu_can_if_get_tx_count(VCU_CAN_CTRL_D) == d_tx_before + 1UL) &&
+          vcu_can_if_tx_peek_last(VCU_CAN_CTRL_D, 0x18DA74F1UL, &out) &&
+          (out.data[1] == 0x19U),
+          "Read-only forwards ReadDTCInformation 0x19 to MCU1");
+
+    /* Writes, flashing, reset, security, comm control are rejected and not forwarded. */
+    {
+        static const uint8_t k_reject_sids[] = {
+            0x10U, 0x11U, 0x14U, 0x27U, 0x28U, 0x2EU, 0x2FU, 0x31U, 0x34U, 0x36U, 0x37U, 0x3DU
+        };
+        uint8_t i;
+        for (i = 0U; i < (uint8_t)(sizeof(k_reject_sids) / sizeof(k_reject_sids[0])); i++) {
+            d_tx_before = vcu_can_if_get_tx_count(VCU_CAN_CTRL_D);
+            (void)memset(&req, 0, sizeof(req));
+            req.id = 0x18DA74F1UL; req.extended = true; req.canfd = true; req.dlc = 8U;
+            req.data[0] = 0x02U; req.data[1] = k_reject_sids[i]; req.data[2] = 0x01U;
+            CHECK(vcu_uds_bridge_on_can_rx(VCU_CAN_CTRL_A, &req),
+                  "Read-only consumes rejected write/flash SID");
+            vcu_uds_bridge_step_1ms();
+            CHECK(vcu_can_if_get_tx_count(VCU_CAN_CTRL_D) == d_tx_before,
+                  "Rejected SID is not forwarded downstream");
+            CHECK(vcu_can_if_tx_peek_last(VCU_CAN_CTRL_A, 0x18DAF174UL, &resp) &&
+                  (resp.data[0] == 0x03U) && (resp.data[1] == 0x7FU) &&
+                  (resp.data[2] == k_reject_sids[i]) &&
+                  (resp.data[3] == VCU_BRIDGE_RO_REJECT_NRC),
+                  "Rejected SID returns NRC 0x31 on the target response ID");
+        }
+    }
+
+    /* Multi-frame write First Frame is rejected; following CF is dropped. */
+    d_tx_before = vcu_can_if_get_tx_count(VCU_CAN_CTRL_D);
+    (void)memset(&req, 0, sizeof(req));
+    req.id = 0x18DA74F1UL; req.extended = true; req.canfd = true; req.dlc = 8U;
+    req.data[0] = 0x10U; req.data[1] = 0x0AU;
+    req.data[2] = 0x2EU; req.data[3] = 0xF1U; req.data[4] = 0x90U;
+    CHECK(vcu_uds_bridge_on_can_rx(VCU_CAN_CTRL_A, &req), "Read-only consumes write FF");
+    req.data[0] = 0x21U;
+    CHECK(vcu_uds_bridge_on_can_rx(VCU_CAN_CTRL_A, &req), "Read-only consumes write CF");
+    vcu_uds_bridge_step_1ms();
+    CHECK(vcu_can_if_get_tx_count(VCU_CAN_CTRL_D) == d_tx_before,
+          "Rejected multi-frame write is not forwarded");
+
+    vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+
+    /* Generic read-only also opens while moving. */
+    (void)memset(&cfg, 0, sizeof(cfg));
+    cfg.downstream_ch = VCU_CAN_CTRL_D;
+    cfg.req_id = 0x18DA74F1UL;
+    cfg.resp_id = 0x18DAF174UL;
+    cfg.flags = VCU_BRIDGE_FLAG_EXTENDED;
+    vcu_uds_bridge_update_safety(&moving);
+    CHECK(vcu_uds_bridge_enable_generic_readonly(&cfg, true, true, &nrc) && (nrc == 0x00U),
+          "Generic read-only bridge enables while moving");
+    CHECK(vcu_uds_bridge_is_read_only() && !vcu_uds_bridge_requires_drive_disable(),
+          "Generic read-only does not request drive disable");
+    vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+
+    /* UDS routine selection: F0 B2 opens read-only while moving; F0 B0 still fails. */
+    vcu_can_if_init();
+    vcu_diag_uds_init();
+    vcu_uds_bridge_init();
+    vcu_uds_bridge_update_safety(&moving);
+    uds_unlock_host();
+    (void)memset(&req, 0, sizeof(req));
+    req.id = VCU_UDS_REQ_PHYS_ID; req.extended = true; req.canfd = true; req.dlc = 8U;
+    req.data[0] = 0x05U; req.data[1] = 0x31U; req.data[2] = 0x01U;
+    req.data[3] = 0xF0U; req.data[4] = 0xB0U; req.data[5] = 0x01U;
+    vcu_diag_uds_on_rx_frame(&req);
+    CHECK(vcu_can_if_tx_peek_last(VCU_CAN_CTRL_A, VCU_UDS_RESP_ID, &resp) &&
+          (resp.data[1] == 0x7FU) && (resp.data[2] == 0x31U) && (resp.data[3] == 0x22U),
+          "UDS 0x31 01 F0 B0 still returns NRC 0x22 while moving");
+    req.data[4] = 0xB2U;
+    vcu_diag_uds_on_rx_frame(&req);
+    CHECK(vcu_can_if_tx_peek_last(VCU_CAN_CTRL_A, VCU_UDS_RESP_ID, &resp) &&
+          (resp.data[1] == 0x71U) && (resp.data[2] == 0x01U) &&
+          (resp.data[3] == 0xF0U) && (resp.data[4] == 0xB2U),
+          "UDS 0x31 01 F0 B2 opens named read-only bridge while moving");
+    CHECK(vcu_uds_bridge_is_read_only(), "F0 B2 selected read-only mode");
+    req.data[0] = 0x04U; req.data[2] = 0x03U; req.data[4] = 0xB2U; req.data[5] = 0x00U;
+    vcu_diag_uds_on_rx_frame(&req);
+    CHECK(vcu_can_if_tx_peek_last(VCU_CAN_CTRL_A, VCU_UDS_RESP_ID, &resp) &&
+          (resp.data[1] == 0x71U) && (resp.data[2] == 0x03U) && (resp.data[5] == 0x01U),
+          "UDS 0x31 03 F0 B2 reports active read-only bridge");
+    req.data[2] = 0x02U;
+    vcu_diag_uds_on_rx_frame(&req);
+    CHECK(!vcu_uds_bridge_is_active(), "UDS 0x31 02 F0 B2 closes read-only bridge");
+
+    /* Drive integration: read-only must not clamp torque; flash/write still does. */
+    vcu_main_init(k_brands);
+    vcu_hal_sim_set_adc_raw(VCU_ADC_AI_KEYON, 2678U);
+    vcu_hal_sim_set_adc_raw(VCU_ADC_K30, 2678U);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL1, 750.0f);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL2, 375.0f);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_AIR_PRESS1, 3167.0f);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_AIR_PRESS2, 3167.0f);
+    vcu_hal_sim_set_ipwm(VCU_IPWM_HVIL_IN, 100U, 500U);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW1, false);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW2, false);
+    {
+        uint8_t f4[VCU_NVM_F010_LEN];
+        uint16_t f4l = VCU_NVM_F010_LEN;
+        if (vcu_diag_uds_read_did(VCU_UDS_DID_F010_EOL, f4, &f4l)) {
+            f4[1] = 4U;
+            (void)vcu_diag_uds_write_did(VCU_UDS_DID_F010_EOL, f4, VCU_NVM_F010_LEN);
+        }
+    }
+    for (t = 0U; t < 20U; t++) {
+        step_drive_10ms(0.0f, 0U, false, true);
+    }
+    CHECK(vcu_main_get_runtime()->hv_out.hv_ready, "HV ready before drive/read-only torque check");
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW1, true);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW2, true);
+    for (t = 0U; t < 25U; t++) {
+        step_drive_10ms(0.0f, 1U, true, false);
+    }
+    CHECK(vcu_main_get_runtime()->shift_out.logic_gear == VCU_GEAR_D,
+          "Logic gear D engaged for read-only drive test");
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW1, false);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW2, false);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL1, 3850.0f);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL2, 1925.0f);
+    for (t = 0U; t < 160U; t++) {
+        step_drive_10ms(18.0f, 1U, false, false);
+    }
+    rt = vcu_main_get_runtime();
+    drive_trq_nm = rt->mcu_cmd[0].torque_cmd_nm;
+    CHECK(drive_trq_nm > 5.0f, "Baseline drive torque is non-zero before opening read-only bridge");
+
+    CHECK(vcu_uds_bridge_enable_readonly(0x01U, true, true, 10U, &nrc),
+          "Open read-only MCU1 bridge while the truck is driving");
+    CHECK(!vcu_uds_bridge_requires_drive_disable(),
+          "Read-only bridge does not request drive disable while moving");
+    for (t = 0U; t < 20U; t++) {
+        step_drive_10ms(18.0f, 1U, false, false);
+        vcu_uds_bridge_on_tester_present();
+    }
+    rt = vcu_main_get_runtime();
+    CHECK(vcu_uds_bridge_is_read_only() && (rt->mcu_cmd[0].torque_cmd_nm > 5.0f) &&
+          rt->mcu_cmd[0].enable_cmd,
+          "Read-only bridge leaves drive torque enabled while moving");
+    vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+
+    /* Return to parked Neutral/EPB and confirm flash/write still clamps torque. */
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL1, 750.0f);
+    vcu_hal_sim_set_adc_mv(VCU_ADC_ACC_PEDAL2, 375.0f);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW1, true);
+    vcu_hal_sim_set_di(VCU_DI_BRK_SW2, true);
+    for (t = 0U; t < 40U; t++) {
+        /* GSM is monostable: 3 = N request, 0 = hold. */
+        step_drive_10ms(0.0f, 3U, true, true);
+    }
+    CHECK(vcu_main_get_runtime()->shift_out.logic_gear == VCU_GEAR_N,
+          "Vehicle returned to Neutral before flash/write clamp check");
+    CHECK(vcu_uds_bridge_enable(0x01U, true, true, 0U, &nrc),
+          "Flash/write bridge still enables at standstill Neutral/EPB");
+    CHECK(vcu_uds_bridge_requires_drive_disable() && !vcu_uds_bridge_is_read_only(),
+          "Flash/write mode still requests drive disable");
+    step_drive_10ms(0.0f, 0U, true, true);
+    rt = vcu_main_get_runtime();
+    CHECK(vcu_uds_bridge_is_active() && vcu_uds_bridge_requires_drive_disable() &&
+          (!rt->mcu_cmd[0].enable_cmd) && (rt->mcu_cmd[0].torque_cmd_nm == 0.0f),
+          "Flash/write bridge still clamps motor torque to 0 Nm");
+    vcu_uds_bridge_disable(VCU_BRIDGE_ABORT_USER_STOP);
+}
+
 int main(void)
 {
     printf("=== Windrose VCU Gen 2 UDS Bridge & U0122-87 Regression Tests ===\n");
@@ -800,6 +1141,7 @@ int main(void)
     test_u0122_periodic_tx_regression();
     test_expanded_named_targets_all_channels();
     test_generic_channel_bridge_classic_and_canfd();
+    test_readonly_and_flash_bridge_modes();
     printf("SUMMARY: %d PASS, %d FAIL\n", g_pass, g_fail);
     return (g_fail == 0) ? 0 : 1;
 }

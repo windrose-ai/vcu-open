@@ -1,6 +1,6 @@
 # Windrose Gen 2 VCU — Bidirectional Requirements Traceability Matrix
 
-- **Application Version**: `v2027.01.01.1`
+- **Application Version**: `v2027.01.02.0`
 - **Generator**: `tools/gen_traceability.py` (automated AST/tag scan of `src/*.c`, `include/*.h`, `tests/*.c`)
 - **Coverage**: **24 / 24 (100.0%)** bidirectional (Requirement -> Implementation -> Verification Test)
 
@@ -9,7 +9,7 @@
 | `REQ-DIAG-001` | ISO 14229 UDS diagnostic server (sessions, security access, DIDs, routines, DTCs) | `src/vcu_diag_uds.c` | `tests/test_fault_injection.c` | **PASS** |
 | `REQ-DIAG-002` | One-vehicle-one-software-identity immutable F195 DID & EPK | `src/vcu_diag_uds.c`, `src/vcu_nvm_eeprom.c` | `tests/test_fault_injection.c` | **PASS** |
 | `REQ-DIAG-003` | DBC-verified CAN/CAN-FD codec with Gen 1 CRC8 & rolling counter | `src/vcu_can_c7_diag.c`, `src/vcu_can_codec.c`, `src/vcu_can_if.c` | `tests/test_fault_injection.c` | **PASS** |
-| `REQ-DIAG-004` | Diagnostic event ring-buffer & CAN-FD UDS bridge with drive-disable safety gate | `src/vcu_can_passthrough.c`, `src/vcu_diag_event.c`, `src/vcu_uds_bridge.c` | `tests/test_fault_injection.c` | **PASS** |
+| `REQ-DIAG-004` | Diagnostic event ring-buffer and two-mode CAN-FD UDS bridge: flash/write drive-disable plus driving-safe read-only allowlist | `src/vcu_can_passthrough.c`, `src/vcu_diag_event.c`, `src/vcu_uds_bridge.c` | `tests/test_fault_injection.c`, `tests/test_vcu_uds_bridge.c` | **PASS** |
 | `REQ-NVM-001` | Dual-slot CRC32-protected EEPROM persistence with dirty-flag wear protection | `src/vcu_nvm_eeprom.c` | `tests/test_fault_injection.c` | **PASS** |
 | `REQ-NVM-002` | Adaptive F010 global vehicle configuration & runtime parameter validation | `src/vcu_adaptive_cfg.c` | `tests/test_fault_injection.c` | **PASS** |
 | `REQ-PWR-001` | HV power-on precharge & main contactor sequencing with HVIL/isolation gating | `src/vcu_power_hv.c` | `tests/test_fault_injection.c` | **PASS** |

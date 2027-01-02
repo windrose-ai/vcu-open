@@ -4,8 +4,9 @@
  * @details Execution cadence: 1 ms ISO-TP state machine
  *          Routes UDS diagnostic sessions from the OBD/CAN7 tester to target sub-ECUs (MCU, TCU,
  *          BMS, PDU) with lease timeout and flow-control (STmin/BS) management.
- *          Safety rationale: bridge activation enforces standstill + Neutral + 0 Nm drive-disable
- *          interlock for the entire session duration.
+ *          Safety rationale: flash/write bridge activation enforces standstill + Neutral + 0 Nm
+ *          drive-disable for the entire session; read-only mode forwards only allowlisted reads
+ *          and leaves propulsion enabled so live data can be collected while driving.
  *          Requirements: [REQ-DIAG-004]
  * @note    MISRA C:2012 aligned ISO C99: zero heap allocation, zero recursion.
  */
@@ -169,6 +170,7 @@ static bridge_fifo_t         g_q_to_host;   /**< Downstream CAN (ch 1..5) -> CAN
 static tp_dir_ctx_t          g_tp_to_target;
 static tp_dir_ctx_t          g_tp_to_host;
 static vcu_bridge_wdg_cb_t   g_wdg_cb;
+static bool                  g_ro_req_allowed; /**< Host->target multi-frame allowed in read-only */
 
 /* ==================== FIFO Helpers ==================== */
 
@@ -356,7 +358,7 @@ static void tp_apply_rx_fc(tp_dir_ctx_t *sender_tp, bridge_fifo_t *sender_q, con
     }
 }
 
-/** Check whether the current vehicle safety snapshot permits bridge operation. */
+/** Check whether the current vehicle safety snapshot permits flash/write bridge operation. */
 static vcu_uds_bridge_abort_t check_safety_interlocks(void)
 {
     if (vcu_abs_f32(g_safety.veh_speed_kmh) > VCU_BRIDGE_MAX_SPEED_KMH) {
@@ -374,6 +376,101 @@ static vcu_uds_bridge_abort_t check_safety_interlocks(void)
     return VCU_BRIDGE_ABORT_NONE;
 }
 
+/** Flash/write mode continuously enforces the standstill contract; read-only does not. */
+static bool flash_mode_active(void)
+{
+    return (g_stats.state == VCU_BRIDGE_ST_ACTIVE) && !g_stats.read_only;
+}
+
+/**
+ * Extract the UDS SID from an ISO-TP Single Frame or First Frame.
+ * Consecutive Frames and Flow Control do not carry a SID.
+ */
+static bool extract_uds_sid(const vcu_can_frame_t *f, uint8_t *sid)
+{
+    uint8_t pci;
+    uint32_t len12;
+
+    if ((f == NULL) || (sid == NULL) || (f->dlc < 2U)) {
+        return false;
+    }
+    pci = (uint8_t)(f->data[0] & 0xF0U);
+    if (pci == 0x00U) {
+        if (f->data[0] == 0x00U) {
+            /* CAN-FD escape Single Frame: [0x00, len, SID, ...] */
+            if (f->dlc < 3U) {
+                return false;
+            }
+            *sid = f->data[2];
+            return true;
+        }
+        *sid = f->data[1];
+        return true;
+    }
+    if (pci == 0x10U) {
+        len12 = ((uint32_t)(f->data[0] & 0x0FU) << 8U) | (uint32_t)f->data[1];
+        if ((len12 == 0UL) && (f->dlc >= 7U)) {
+            *sid = f->data[6]; /* 32-bit First Frame escape */
+            return true;
+        }
+        if (f->dlc >= 3U) {
+            *sid = f->data[2];
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Inject ISO-TP SF negative response 7F SID NRC onto CAN_CTRL_A for the active route. */
+static void readonly_reject_to_host(const vcu_can_frame_t *req, uint8_t sid)
+{
+    vcu_can_frame_t nrc;
+    (void)memset(&nrc, 0, sizeof(nrc));
+    nrc.id       = g_route.resp_id;
+    nrc.extended = g_route.extended;
+    nrc.canfd    = ((req != NULL) && req->canfd) || g_route.upstream_fd;
+    nrc.no_brs   = (g_route.generic_mode && nrc.canfd) ? (!g_route.upstream_brs) : false;
+    nrc.dlc      = 8U;
+    nrc.data[0]  = 0x03U;
+    nrc.data[1]  = 0x7FU;
+    nrc.data[2]  = sid;
+    nrc.data[3]  = VCU_BRIDGE_RO_REJECT_NRC;
+    if (!vcu_can_if_tx(VCU_CAN_CTRL_A, &nrc)) {
+        g_stats.dropped_frames++;
+    }
+}
+
+/**
+ * Read-only host->target filter. Returns true if the frame may be forwarded.
+ * Rejected SF/FF frames are consumed and answered with NRC 0x31.
+ */
+static bool readonly_allow_host_frame(const vcu_can_frame_t *fwd)
+{
+    uint8_t pci;
+    uint8_t sid = 0U;
+
+    if ((fwd == NULL) || (fwd->dlc < 1U)) {
+        g_stats.rejected_sids++;
+        g_ro_req_allowed = false;
+        return false;
+    }
+    pci = (uint8_t)(fwd->data[0] & 0xF0U);
+    if (pci == 0x30U) {
+        return true; /* Flow Control for a target->host response */
+    }
+    if (pci == 0x20U) {
+        return g_ro_req_allowed; /* CF belongs to the previously accepted request */
+    }
+    if (!extract_uds_sid(fwd, &sid) || !vcu_uds_bridge_readonly_sid_allowed(sid)) {
+        g_stats.rejected_sids++;
+        g_ro_req_allowed = false;
+        readonly_reject_to_host(fwd, sid);
+        return false;
+    }
+    g_ro_req_allowed = true;
+    return true;
+}
+
 /** Activate a validated route and reset both forwarding FIFOs and ISO-TP contexts. */
 static void activate_route(const bridge_active_route_t *route, uint32_t lease_ms)
 {
@@ -382,6 +479,7 @@ static void activate_route(const bridge_active_route_t *route, uint32_t lease_ms
     g_stats.state            = VCU_BRIDGE_ST_ACTIVE;
     g_stats.last_abort       = VCU_BRIDGE_ABORT_NONE;
     g_stats.generic_mode     = route->generic_mode;
+    g_ro_req_allowed         = false;
     g_stats.target_index     = route->index;
     g_stats.target_sa        = route->sa;
     g_stats.target_ctrl      = route->target_ctrl;
@@ -510,6 +608,7 @@ void vcu_uds_bridge_init(void)
     g_safety.epb_applied     = false; /* Fail-safe: require explicit parked state */
     g_host_uses_canfd        = true;
     g_wdg_cb                 = NULL;
+    g_ro_req_allowed         = false;
     fifo_reset(&g_q_to_target);
     fifo_reset(&g_q_to_host);
     tp_dir_reset(&g_tp_to_target);
@@ -536,12 +635,28 @@ void vcu_uds_bridge_update_safety(const vcu_bridge_safety_t *safety)
         return;
     }
     g_safety = *safety;
-    if (g_stats.state == VCU_BRIDGE_ST_ACTIVE) {
+    if (flash_mode_active()) {
         vcu_uds_bridge_abort_t ab = check_safety_interlocks();
         if (ab != VCU_BRIDGE_ABORT_NONE) {
             vcu_uds_bridge_disable(ab);
         }
     }
+}
+
+/**
+ * @brief Tell whether a UDS SID may be forwarded while read-only mode is active.
+ *
+ * Allowlist (ISO 14229-1 read / session-keep services only):
+ *   0x19 ReadDTCInformation, 0x22 ReadDataByIdentifier,
+ *   0x23 ReadMemoryByAddress, 0x24 ReadScalingDataByIdentifier,
+ *   0x3E TesterPresent.
+ * Opening, querying and closing the bridge itself uses VCU-addressed 0x31
+ * (F0 B2 / F0 B3) and is never forwarded downstream.
+ */
+bool vcu_uds_bridge_readonly_sid_allowed(uint8_t sid)
+{
+    return (sid == 0x19U) || (sid == 0x22U) || (sid == 0x23U) ||
+           (sid == 0x24U) || (sid == 0x3EU);
 }
 
 /**
@@ -586,19 +701,15 @@ const vcu_bridge_ecu_desc_t *vcu_uds_bridge_lookup_ecu(uint8_t target_code)
 }
 
 /**
- * @brief Enable the named-preset diagnostic bridge (0x31 01 F0 B0) after checking extended session,
- *        security unlock, safety interlocks and target validity.
- * @param target_code  Preset target.
- * @param session_ext  Extended session active.
- * @param sec_unlocked  Security unlocked.
- * @param lease_s  Lease in s.
- * @return true if enabled.
+ * Shared named-preset enable path. Flash/write applies standstill interlocks;
+ * read-only skips those vehicle-motion gates.
  */
-bool vcu_uds_bridge_enable(uint8_t target_code,
-                           bool session_ext,
-                           bool sec_unlocked,
-                           uint16_t lease_s,
-                           uint8_t *out_nrc)
+static bool enable_named(uint8_t target_code,
+                         bool session_ext,
+                         bool sec_unlocked,
+                         uint16_t lease_s,
+                         bool read_only,
+                         uint8_t *out_nrc)
 {
     const vcu_bridge_ecu_desc_t *ecu;
     bridge_active_route_t route;
@@ -624,8 +735,8 @@ bool vcu_uds_bridge_enable(uint8_t target_code,
         return false;
     }
 
-    /* Gate 4: Vehicle must be at standstill, Neutral, EPB applied, no drive req (NRC 0x22) */
-    if (check_safety_interlocks() != VCU_BRIDGE_ABORT_NONE) {
+    /* Gate 4 (flash/write only): standstill, Neutral, EPB applied, no drive req (NRC 0x22) */
+    if (!read_only && (check_safety_interlocks() != VCU_BRIDGE_ABORT_NONE)) {
         if (out_nrc != NULL) { *out_nrc = 0x22U; }
         return false;
     }
@@ -645,18 +756,44 @@ bool vcu_uds_bridge_enable(uint8_t target_code,
     route.flags          = VCU_BRIDGE_FLAG_EXTENDED;
 
     activate_route(&route, compute_lease_ms(lease_s));
+    g_stats.read_only = read_only;
     return true;
 }
 
 /**
- * @brief Enable the generic physical-channel bridge (0x31 01 F0 B1) with the same safety gates, and
- *        reject CAN_CTRL_A, VCU own UDS IDs and equal request/response IDs.
- * @return true if enabled.
+ * @brief Enable the named-preset flash/write bridge (0x31 01 F0 B0) after checking extended session,
+ *        security unlock, safety interlocks and target validity.
  */
-bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
-                                   bool session_ext,
-                                   bool sec_unlocked,
-                                   uint8_t *out_nrc)
+bool vcu_uds_bridge_enable(uint8_t target_code,
+                           bool session_ext,
+                           bool sec_unlocked,
+                           uint16_t lease_s,
+                           uint8_t *out_nrc)
+{
+    return enable_named(target_code, session_ext, sec_unlocked, lease_s, false, out_nrc);
+}
+
+/**
+ * @brief Enable the named-preset read-only bridge (0x31 01 F0 B2).
+ */
+bool vcu_uds_bridge_enable_readonly(uint8_t target_code,
+                                    bool session_ext,
+                                    bool sec_unlocked,
+                                    uint16_t lease_s,
+                                    uint8_t *out_nrc)
+{
+    return enable_named(target_code, session_ext, sec_unlocked, lease_s, true, out_nrc);
+}
+
+/**
+ * Shared generic-channel enable path. Flash/write applies standstill interlocks;
+ * read-only skips those vehicle-motion gates.
+ */
+static bool enable_generic(const vcu_bridge_generic_cfg_t *cfg,
+                           bool session_ext,
+                           bool sec_unlocked,
+                           bool read_only,
+                           uint8_t *out_nrc)
 {
     bridge_active_route_t route;
     bool extended;
@@ -725,8 +862,8 @@ bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
         return false;
     }
 
-    /* Gate 4: Vehicle must be at standstill, Neutral, EPB applied, no drive req (NRC 0x22) */
-    if (check_safety_interlocks() != VCU_BRIDGE_ABORT_NONE) {
+    /* Gate 4 (flash/write only): standstill, Neutral, EPB applied, no drive req (NRC 0x22) */
+    if (!read_only && (check_safety_interlocks() != VCU_BRIDGE_ABORT_NONE)) {
         if (out_nrc != NULL) { *out_nrc = 0x22U; }
         return false;
     }
@@ -746,7 +883,30 @@ bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
     route.flags          = cfg->flags;
 
     activate_route(&route, compute_lease_ms(cfg->lease_s));
+    g_stats.read_only = read_only;
     return true;
+}
+
+/**
+ * @brief Enable the generic physical-channel flash/write bridge (0x31 01 F0 B1).
+ */
+bool vcu_uds_bridge_enable_generic(const vcu_bridge_generic_cfg_t *cfg,
+                                   bool session_ext,
+                                   bool sec_unlocked,
+                                   uint8_t *out_nrc)
+{
+    return enable_generic(cfg, session_ext, sec_unlocked, false, out_nrc);
+}
+
+/**
+ * @brief Enable the generic physical-channel read-only bridge (0x31 01 F0 B3).
+ */
+bool vcu_uds_bridge_enable_generic_readonly(const vcu_bridge_generic_cfg_t *cfg,
+                                            bool session_ext,
+                                            bool sec_unlocked,
+                                            uint8_t *out_nrc)
+{
+    return enable_generic(cfg, session_ext, sec_unlocked, true, out_nrc);
 }
 
 /**
@@ -758,7 +918,9 @@ void vcu_uds_bridge_disable(vcu_uds_bridge_abort_t reason)
     g_stats.state           = VCU_BRIDGE_ST_IDLE;
     g_stats.last_abort      = reason;
     g_stats.generic_mode    = false;
+    g_stats.read_only       = false;
     g_stats.target_index    = 0U;
+    g_ro_req_allowed        = false;
     g_stats.target_sa       = 0U;
     g_stats.active_req_id   = 0UL;
     g_stats.active_resp_id  = 0UL;
@@ -825,6 +987,10 @@ bool vcu_uds_bridge_on_can_rx(vcu_can_ctrl_t ctrl, const vcu_can_frame_t *frame)
             tp_apply_rx_fc(&g_tp_to_host, &g_q_to_host, &fwd);
         }
 
+        if (g_stats.read_only && !readonly_allow_host_frame(&fwd)) {
+            return true; /* Consumed: not forwarded downstream */
+        }
+
         if (!fifo_push(&g_q_to_target, &fwd)) {
             g_stats.dropped_frames++;
         }
@@ -881,11 +1047,14 @@ void vcu_uds_bridge_step_1ms(void)
         g_wdg_cb();
     }
 
-    /* 2. Continuous safety interlock check (immediate abort if truck moves or gear shifts) */
-    safety_err = check_safety_interlocks();
-    if (safety_err != VCU_BRIDGE_ABORT_NONE) {
-        vcu_uds_bridge_disable(safety_err);
-        return;
+    /* 2. Flash/write mode: immediate abort if truck moves or gear shifts.
+     *    Read-only mode stays up while driving. */
+    if (!g_stats.read_only) {
+        safety_err = check_safety_interlocks();
+        if (safety_err != VCU_BRIDGE_ABORT_NONE) {
+            vcu_uds_bridge_disable(safety_err);
+            return;
+        }
     }
 
     /* 3. Lease inactivity auto-fallback */
@@ -905,12 +1074,28 @@ void vcu_uds_bridge_step_1ms(void)
 }
 
 /**
- * @brief Return whether the bridge is active (main uses this to clamp torque to 0).
+ * @brief Return whether the bridge is active in either flash/write or read-only mode.
  * @return true if active.
  */
 bool vcu_uds_bridge_is_active(void)
 {
     return (g_stats.state == VCU_BRIDGE_ST_ACTIVE);
+}
+
+/**
+ * @brief Return whether the active bridge is the read-only mode.
+ */
+bool vcu_uds_bridge_is_read_only(void)
+{
+    return (g_stats.state == VCU_BRIDGE_ST_ACTIVE) && g_stats.read_only;
+}
+
+/**
+ * @brief Return whether vcu_main must force 0 Nm and disable drive.
+ */
+bool vcu_uds_bridge_requires_drive_disable(void)
+{
+    return flash_mode_active();
 }
 
 /**

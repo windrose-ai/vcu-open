@@ -32,7 +32,7 @@ REQ_CATALOG = {
     "REQ-DIAG-001": "ISO 14229 UDS diagnostic server (sessions, security access, DIDs, routines, DTCs)",
     "REQ-DIAG-002": "One-vehicle-one-software-identity immutable F195 DID & EPK",
     "REQ-DIAG-003": "DBC-verified CAN/CAN-FD codec with Gen 1 CRC8 & rolling counter",
-    "REQ-DIAG-004": "Diagnostic event ring-buffer & CAN-FD UDS bridge with drive-disable safety gate",
+    "REQ-DIAG-004": "Diagnostic event ring-buffer and two-mode CAN-FD UDS bridge: flash/write drive-disable plus driving-safe read-only allowlist",
     "REQ-NVM-001": "Dual-slot CRC32-protected EEPROM persistence with dirty-flag wear protection",
     "REQ-NVM-002": "Adaptive F010 global vehicle configuration & runtime parameter validation",
     "REQ-WDT-001": "Deterministic fixed-rate cooperative task scheduler (1/5/10/20/50/100 ms)",
@@ -68,7 +68,7 @@ def main():
     lines = [
         "# Windrose Gen 2 VCU — Bidirectional Requirements Traceability Matrix",
         "",
-        "- **Application Version**: `v2027.01.01.1`",
+        "- **Application Version**: `v2027.01.02.0`",
         "- **Generator**: `tools/gen_traceability.py` (automated AST/tag scan of `src/*.c`, `include/*.h`, `tests/*.c`)",
         f"- **Coverage**: **{covered} / {total} ({100.0 * covered / total:.1f}%)** bidirectional (Requirement -> Implementation -> Verification Test)",
         "",

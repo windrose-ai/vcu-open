@@ -7,8 +7,8 @@
  *          Level 1 torque arbitration, independent EGAS Level 2 torque safety monitor, per-motor
  *          MCU allocation + regen handover, thermal/chassis control, DC charging, UDS diagnostics,
  *          and deterministic CAN TX scheduling.
- *          Safety rationale: enforces UDS bridge drive-disable gate and immediate 0 Nm bypass on
- *          any Level 1 or Level 2 safety trip.
+ *          Safety rationale: enforces flash/write UDS bridge drive-disable gate and immediate 0 Nm
+ *          bypass on any Level 1 or Level 2 safety trip. Read-only bridge mode does not clamp torque.
  *          Requirements: [REQ-PWR-002] [REQ-PWR-003] [REQ-SAFE-004] [REQ-WDT-002]
  * @note    MISRA C:2012 aligned ISO C99: zero heap allocation, zero recursion.
  */
@@ -765,7 +765,7 @@ static void task_l10ms(void)
                            (g_rt.chg_gun_out.connected_count > 0U) ||
                            !hvil_ok ||
                            g_rt.mcu_sys_out.request_immediate_stop ||
-                           vcu_uds_bridge_is_active();
+                           vcu_uds_bridge_requires_drive_disable();
         bool fast_path = (g_rt.shift_out.phase != VCU_2G_PHASE_IDLE) ||
                          g_rt.shift_out.two_gear_torque_cut ||
                          g_rt.shift_out.shift_restore_hold;
@@ -791,8 +791,9 @@ static void task_l10ms(void)
                 g_coast_net_prev_nm[mi]             = 0.0f;
                 continue;
             }
-            if (vcu_uds_bridge_is_active()) {
-                /* Safety gate: force 0 Nm and drive disabled for entire bridge duration */
+            if (vcu_uds_bridge_requires_drive_disable()) {
+                /* Flash/write bridge: force 0 Nm and drive disabled for the session.
+                 * Read-only bridge leaves propulsion enabled so live reads can run while driving. */
                 g_rt.mcu_cmd[mi].enable_cmd         = false;
                 g_rt.mcu_cmd[mi].request_neutral    = true;
                 g_rt.mcu_cmd[mi].wheel_trq_share_nm = 0.0f;
